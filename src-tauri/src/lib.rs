@@ -243,34 +243,39 @@ pub fn run() {
             // 钉住时窗口应始终保持在所有普通窗口之下。这里在“失去焦点”时压回底层：
             // 用户从任务栏点回来时窗口会被系统抬到前面（这是找回来的唯一途径），
             // 等他切走再落回底层，既不会紧跟抢焦点，也不会赖在最上面。
+            //
+            // 注意：回调里只用 Win32 直接操作窗口，不调用 tauri 的窗口方法——
+            // tauri 的窗口操作要回到同一个事件循环执行，在事件回调里调用会自锁，
+            // 表现为“按 Win+D / 最小化后程序卡死不响应”。
             if let Some(window) = app.get_webview_window("main") {
                 let window_for_event = window.clone();
                 window.on_window_event(move |event| {
                     if !PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed) {
                         return;
                     }
+                    #[cfg(windows)]
+                    let hwnd = match window_for_event.hwnd() {
+                        Ok(handle) => handle.0 as window_pin::Handle,
+                        Err(_) => return,
+                    };
+                    #[cfg(windows)]
                     match event {
                         tauri::WindowEvent::Focused(false) => {
-                            #[cfg(windows)]
-                            if let Ok(hwnd) = window_for_event.hwnd() {
-                                window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
-                            }
-                            // 重新显示后补一次底色，避免 WebView2 重绘前露出黑底。
-                            if let Ok(guard) = PIN_BACKGROUND.lock() {
-                                if let Some((r, g, b)) = *guard {
-                                    let _ = window_for_event.set_background_color(Some(
-                                        tauri::window::Color(r, g, b, 255),
-                                    ));
-                                }
+                            // 最小化（含 Win+D）时窗口已经不可见，不必再调层级，
+                            // 避免在窗口不可见时触碰窗口状态。
+                            if !window_pin::is_minimized(hwnd) {
+                                window_pin::keep_bottom(hwnd);
                             }
                         }
-                        // 钉住期间位置锁定：系统级挪动（Win+方向键、贴边等）也拉回来。
+                        // 钉住期间位置锁定：系统级挪动（Win+方向键、贴边等）也拉回原位。
                         tauri::WindowEvent::Moved(position) => {
+                            if window_pin::is_minimized(hwnd) {
+                                return;
+                            }
                             let locked = PIN_POSITION.lock().ok().and_then(|guard| *guard);
                             if let Some((x, y)) = locked {
                                 if position.x != x || position.y != y {
-                                    let _ = window_for_event
-                                        .set_position(PhysicalPosition::new(x, y));
+                                    window_pin::move_to(hwnd, x, y);
                                 }
                             }
                         }

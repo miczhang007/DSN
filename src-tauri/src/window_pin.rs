@@ -20,6 +20,7 @@ const HWND_BOTTOM: Handle = 1 as Handle;
 const HWND_TOP: Handle = 0 as Handle;
 const SWP_NOSIZE: u32 = 0x0001;
 const SWP_NOMOVE: u32 = 0x0002;
+const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOACTIVATE: u32 = 0x0010;
 
 #[link(name = "user32")]
@@ -33,6 +34,36 @@ extern "system" {
         cy: i32,
         flags: u32,
     ) -> i32;
+    fn IsIconic(hwnd: Handle) -> i32;
+}
+
+/// 窗口是否处于最小化（被 Win+D 或最小化收起来）。
+pub fn is_minimized(hwnd: Handle) -> bool {
+    if hwnd.is_null() {
+        return false;
+    }
+    unsafe { IsIconic(hwnd) != 0 }
+}
+
+/// 用 Win32 直接挪动窗口。
+///
+/// 刻意不走 tauri 的 `set_position`：本方法会在窗口事件回调里被调用，而 tauri
+/// 的窗口操作要回到同一个事件循环执行，容易自锁（表现为界面卡死无响应）。
+pub fn move_to(hwnd: Handle, x: i32, y: i32) {
+    if hwnd.is_null() {
+        return;
+    }
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
 }
 
 /// 进入/退出置底状态；退出时把窗口抬回最前，避免“取消钉住后还在所有窗口后面”。
