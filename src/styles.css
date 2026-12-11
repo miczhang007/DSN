@@ -111,11 +111,15 @@ button {
   box-shadow: none;
 }
 
+/* 钉住标记：绝对定位到纸张顶边中间，位置比标题更高。 */
 .pin-badge {
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  z-index: 5;
   display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  margin-left: 7px;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 /* 钉在桌面时禁用最小化入口：置底后 Win+D 已会隐藏它，再最小化难找回。 */
@@ -125,10 +129,8 @@ button {
 }
 
 .pin-badge-icon {
-  width: 18px;
-  height: 18px;
-  /* 仿真图钉：略微倾斜，像真的别在纸上 */
-  transform: rotate(-12deg);
+  width: 20px;
+  height: 20px;
   object-fit: contain;
 }
 

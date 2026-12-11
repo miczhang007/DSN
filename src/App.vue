@@ -25,14 +25,6 @@
         >
           {{ viewTitle }}
         </h1>
-        <span
-          v-if="pinnedToDesktop"
-          class="pin-badge"
-          title="已钉在桌面（窗口置底）"
-          aria-label="已钉在桌面"
-        >
-          <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
-        </span>
         <div class="header-actions" v-if="view === 'home'">
           <button
             class="icon-button minimize-button"
@@ -56,6 +48,16 @@
           </button>
         </div>
       </header>
+
+      <!-- 钉住标记：贴在纸张顶边中间，像真的把便签别在桌面上 -->
+      <span
+        v-if="pinnedToDesktop"
+        class="pin-badge"
+        title="已钉在桌面（窗口置底）"
+        aria-label="已钉在桌面"
+      >
+        <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
+      </span>
 
       <AppMenu
         :open="menuOpen"
