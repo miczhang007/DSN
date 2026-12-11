@@ -51,7 +51,6 @@
         :note-font="noteFont"
         :note-signature="noteSignature"
         :auto-start-enabled="autoStartEnabled"
-        :pinned-to-desktop="pinnedToDesktop"
         @history="openHistory"
         @recurring-settings="openRecurringSettings"
         @categories="openCategoryManager"
@@ -65,7 +64,6 @@
         @change-font="changeNoteFont"
         @change-signature="changeSignature"
         @change-auto-start="changeAutoStart"
-        @change-pin-desktop="changePinToDesktop"
       />
 
       <div
@@ -918,7 +916,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import AboutView from "./components/AboutView.vue";
 import AppMenu from "./components/AppMenu.vue";
@@ -977,21 +974,6 @@ const {
   getPreferences,
   applyPreferences,
 } = useNoteSettings({ closeMenu, notify: showNotice });
-
-// 钉在桌面（实验）：窗口挂到 Explorer 桌面层后，Win+D 不再隐藏它，
-// 但会被任何普通窗口盖住。状态以 Rust 端返回的真实结果为准。
-const pinnedToDesktop = ref(false);
-let unlistenPinEvent = null;
-
-async function changePinToDesktop(enabled) {
-  try {
-    const pinned = await invoke("set_pin_to_desktop", { enabled });
-    pinnedToDesktop.value = pinned;
-  } catch (err) {
-    pinnedToDesktop.value = false;
-    showNotice(err, "钉在桌面失败");
-  }
-}
 
 // openTask 由 useTaskDetail 提供，而 useTaskList 需要它、useTaskDetail 又需要
 // useTaskList 的 refreshActiveTasks —— 用函数声明延迟解析，打断循环依赖。
@@ -1335,22 +1317,6 @@ let tabsResizeObserver = null;
 onMounted(async () => {
   hydrateCategories();
   loadSettings();
-  // 便签可能在上次运行中被钉住（窗口层级的真实状态在 Rust 侧），
-  // 挂载时对齐一次开关与样式；之后的变化由后端事件推送。
-  try {
-    pinnedToDesktop.value = Boolean(await invoke("is_pin_to_desktop"));
-  } catch {
-    pinnedToDesktop.value = false;
-  }
-  listen("pin-to-desktop-changed", (event) => {
-    pinnedToDesktop.value = Boolean(event.payload);
-  })
-    .then((unlisten) => {
-      unlistenPinEvent = unlisten;
-    })
-    .catch(() => {
-      // 非 Tauri 环境（如单元测试）没有事件通道，忽略即可。
-    });
   window.addEventListener("keydown", handleKeydown);
   window.addEventListener("pointerdown", closeExpandedHistoryActions, true);
 
@@ -1386,8 +1352,6 @@ onUnmounted(() => {
   tabsResizeObserver?.disconnect();
   tabsResizeObserver = null;
   if (recurringRefreshTimer) window.clearInterval(recurringRefreshTimer);
-  unlistenPinEvent?.();
-  unlistenPinEvent = null;
   setErrorReporter(null);
 });
 

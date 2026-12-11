@@ -9,13 +9,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
 mod data_transfer;
-#[cfg(windows)]
-mod window_pin;
 mod task_merge;
-
-/// 是否处于“钉在桌面”状态：窗口被激活后需要重新压回底层。
-static PINNED_TO_DESKTOP: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const AUTO_START_VALUE_NAME: &str = "StickyNote";
@@ -236,21 +230,6 @@ pub fn run() {
             app.manage(DbState {
                 conn: Mutex::new(conn),
             });
-            // 置底窗口在被点击/激活后会被系统抬到前面，这里在每次重新获得焦点时
-            // 重新压回底层，保证“钉住”状态稳定。
-            if let Some(window) = app.get_webview_window("main") {
-                let window_for_event = window.clone();
-                window.on_window_event(move |event| {
-                    if matches!(event, tauri::WindowEvent::Focused(true))
-                        && PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
-                    {
-                        #[cfg(windows)]
-                        if let Ok(hwnd) = window_for_event.hwnd() {
-                            window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
-                        }
-                    }
-                });
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -294,8 +273,6 @@ pub fn run() {
             list_recurring_setting_events,
             set_note_size,
             set_note_position,
-            set_pin_to_desktop,
-            is_pin_to_desktop,
             is_auto_start_enabled,
             set_auto_start_enabled,
             open_external_link,
@@ -2204,45 +2181,6 @@ fn set_note_position(app: AppHandle, position: String) -> Result<(), String> {
         .get_webview_window("main")
         .ok_or_else(|| "找不到主窗口".to_string())?;
     place_window(&window, &position)
-}
-
-/// 实验特性：把便签“钉在桌面”——压在所有普通窗口之下，并从任务栏 / Alt+Tab 隐去。
-///
-/// 为什么不是真正的桌面层：把窗口 `SetParent` 到 Explorer 的 Progman/WorkerW 后，
-/// WebView2 的 DirectComposition 内容不会被桌面层合成，屏幕上只剩一块黑矩形
-/// （实测：窗口可见性与尺寸都正常，画面上却是黑的）。因此这里退化为“置底”：
-/// 不遮挡应用窗口、会被任何窗口盖住，代价是 Win+D 会把它一并隐藏。
-///
-/// 具体窗口操作见 `window_pin`：只改扩展样式与 z 序，保持透明圆角外观不变。
-#[tauri::command]
-fn set_pin_to_desktop(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    let window = app
-        .get_webview_window("main")
-        .ok_or_else(|| "找不到主窗口".to_string())?;
-    apply_pin_to_desktop(&window, enabled)?;
-    Ok(enabled)
-}
-
-fn apply_pin_to_desktop(window: &tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
-    let hwnd = window
-        .hwnd()
-        .map_err(|err| err.to_string())?
-        .0 as window_pin::Handle;
-    window_pin::apply(hwnd, enabled)?;
-    PINNED_TO_DESKTOP.store(enabled, std::sync::atomic::Ordering::Relaxed);
-    // 通知前端同步开关状态。
-    let _ = window.emit("pin-to-desktop-changed", enabled);
-    write_startup_log(&format!(
-        "钉在桌面：enabled={enabled} pinned={}",
-        window_pin::is_pinned(hwnd)
-    ));
-    Ok(())
-}
-
-/// 当前是否处于钉住状态；前端挂载时用它对齐开关，避免窗口重启后状态不一致。
-#[tauri::command]
-fn is_pin_to_desktop() -> bool {
-    PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 // 无边框窗口：窗口装饰由前端自绘在便签内，窗口始终保留任务栏入口，
