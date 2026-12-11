@@ -150,6 +150,7 @@
                 <span v-if="task.is_urgent" class="urgent-chip">紧急</span>
                 <span v-if="task.is_recurring" class="status-chip status-recurring">周期任务</span>
               </span>
+              <span v-if="task.description" class="task-description">{{ task.description }}</span>
               <span
                 v-if="(task.next_milestone_title || task.next_milestone_planned_at || task.start_at) && taskStatus(task) !== 'suspended'"
                 class="task-meta"
@@ -259,6 +260,14 @@
           maxlength="80"
           placeholder="写点什么…"
           autofocus
+        />
+        <input
+          v-model.trim="draft.description"
+          class="task-description-input"
+          type="text"
+          maxlength="200"
+          placeholder="补充描述（可选）"
+          aria-label="任务描述"
         />
         <div class="task-type-toggles">
           <select v-model="draft.category" class="category-select" aria-label="所属分类">
@@ -541,6 +550,7 @@
         <template v-if="selectedTask.archived_at">
           <div class="detail-summary">
             <strong>{{ selectedTask.title }}</strong>
+            <p v-if="selectedTask.description" class="detail-description">{{ selectedTask.description }}</p>
             <span class="status-chip" :class="`status-${taskStatus(selectedTask)}`"><span v-if="taskStatus(selectedTask) === 'in_progress'" class="in-progress-dot chip-dot" aria-hidden="true"></span>{{ taskStatusText(selectedTask) }}</span>
             <span v-if="selectedTask.owner" class="detail-category-tag">分类 · {{ selectedTask.owner }}</span>
             <span v-if="selectedTask.deadline_at">截止：{{ formatDeadline(selectedTask.deadline_at) }}</span>
@@ -560,12 +570,20 @@
               maxlength="80"
               placeholder="写点什么…"
             />
+            <input
+              v-model.trim="archivedEditDraft.description"
+              class="task-description-input"
+              type="text"
+              maxlength="200"
+              placeholder="补充描述（可选）"
+              aria-label="任务描述"
+            />
             <div class="task-type-toggles">
               <select v-model="archivedEditDraft.category" class="category-select" aria-label="所属分类">
                 <option v-for="category in categories" :key="category" :value="category">{{ category }}</option>
               </select>
             </div>
-            <p class="detail-hint">归档任务仅支持修改任务名称与所属分类，保存后状态保持不变。</p>
+            <p class="detail-hint">归档任务仅支持修改任务名称、描述与所属分类，保存后状态保持不变。</p>
             <button
               class="primary-action primary-block"
               type="button"
@@ -579,6 +597,7 @@
         <template v-else>
           <div class="detail-summary">
             <strong>{{ selectedTask.title }}</strong>
+            <p v-if="selectedTask.description" class="detail-description">{{ selectedTask.description }}</p>
             <div class="detail-meta-row">
               <span class="status-chip" :class="`status-${taskStatus(selectedTask)}`"><span v-if="taskStatus(selectedTask) === 'in_progress'" class="in-progress-dot chip-dot" aria-hidden="true"></span>{{ taskStatusText(selectedTask) }}</span>
               <span v-if="selectedTask.owner" class="detail-category-tag">分类 · {{ selectedTask.owner }}</span>
@@ -648,6 +667,14 @@
               type="text"
               maxlength="80"
               placeholder="写点什么…"
+            />
+            <input
+              v-model.trim="editDraft.description"
+              class="task-description-input"
+              type="text"
+              maxlength="200"
+              placeholder="补充描述（可选）"
+              aria-label="任务描述"
             />
             <div class="task-type-toggles">
               <select v-model="editDraft.category" class="category-select" aria-label="所属分类">
@@ -911,7 +938,7 @@ import { setErrorReporter } from "./lib/errors.js";
 import { eventText, taskStatus, taskStatusText } from "./lib/labels.js";
 
 // 版本号按 AGENTS.md 在 App.vue 内维护，改应用代码后必须同步时间。
-const versionLabel = "v1.5.1 - 2026-11-06 23:01";
+const versionLabel = "v1.6.0 - 2026-12-11 11:12";
 
 const view = ref("home");
 const menuOpen = ref(false);

@@ -1542,6 +1542,48 @@ h1 {
   font-family: var(--font-hand);
 }
 
+/* 任务描述：紧跟在标题输入框下方，字号更小、视觉更轻，避免和标题抢注意力。 */
+.task-description-input {
+  width: 100%;
+  margin-top: 2px;
+  padding: 2px 2px 6px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed rgba(126, 100, 44, 0.22);
+  outline: none;
+}
+
+.task-description-input::placeholder {
+  color: rgba(126, 100, 44, 0.34);
+}
+
+/* 任务列表里的描述：跟在标题后面一行，过长时截断。 */
+.task-description {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 详情页的描述：标题正下方，允许换行。 */
+.detail-description {
+  margin: 0;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .toggle-pill {
   display: inline-flex;
   gap: 6px;

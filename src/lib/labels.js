@@ -45,6 +45,7 @@ export function eventText(event) {
   const labels = {
     created: "创建任务",
     title_changed: `任务内容：${formatTextValue(event.before_value)} -> ${formatTextValue(event.after_value)}`,
+    description_changed: `任务描述：${formatTextValue(event.before_value)} -> ${formatTextValue(event.after_value)}`,
     deadline_changed: `截止时间：${formatDeadline(event.before_value)} -> ${formatDeadline(event.after_value)}`,
     urgent_changed: `紧急标记：${formatBool(event.before_value)} -> ${formatBool(event.after_value)}`,
     start_at_changed: `任务开始执行时间：${formatTimeValue(event.before_value)} -> ${formatTimeValue(event.after_value)}`,

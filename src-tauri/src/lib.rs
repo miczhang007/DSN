@@ -25,6 +25,8 @@ struct Task {
     id: String,
     owner: String,
     title: String,
+    /// 简单描述：与标题一起编辑和展示，可为空。
+    description: Option<String>,
     deadline_at: Option<String>,
     is_urgent: bool,
     created_at: String,
@@ -497,6 +499,9 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
         .or_else(|err| if is_duplicate_column_error(&err) { Ok(()) } else { Err(err) })?;
     conn.execute_batch("ALTER TABLE recurring_task_settings ADD COLUMN voided_at TEXT;")
         .or_else(|err| if is_duplicate_column_error(&err) { Ok(()) } else { Err(err) })?;
+    // 任务简单描述：v1.6 新增，历史任务为空值。
+    conn.execute_batch("ALTER TABLE tasks ADD COLUMN description TEXT;")
+        .or_else(|err| if is_duplicate_column_error(&err) { Ok(()) } else { Err(err) })?;
 
     migrate_legacy_deadlines(conn)?;
     migrate_milestone_event_types(conn)?;
@@ -614,7 +619,7 @@ fn list_active_tasks(state: State<DbState>, owner: String) -> Result<Vec<Task>, 
             LIMIT 1),
           t.recurring_setting_id, t.occurrence_date,
           CASE WHEN t.recurring_setting_id IS NULL THEN 0 ELSE 1 END,
-          t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at
+          t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at, t.description
         FROM tasks t
         WHERE t.owner = ?1 AND t.archived_at IS NULL AND t.deleted_at IS NULL
         ORDER BY t.sort_order IS NULL ASC, t.sort_order ASC,
@@ -646,7 +651,7 @@ fn list_archived_tasks(state: State<DbState>, owner: String) -> Result<Vec<Task>
         SELECT t.id, t.owner, t.title, t.deadline_at, t.is_urgent, t.created_at, t.updated_at, t.completed_at, t.archived_at,
           NULL, NULL, t.recurring_setting_id, t.occurrence_date,
           CASE WHEN t.recurring_setting_id IS NULL THEN 0 ELSE 1 END,
-          t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at
+          t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at, t.description
         FROM tasks t
         WHERE t.owner = ?1 AND t.archived_at IS NOT NULL AND t.deleted_at IS NULL
         ORDER BY t.archived_at DESC
@@ -688,7 +693,7 @@ fn query_all_archived_tasks(conn: &Connection) -> Result<Vec<Task>, String> {
             SELECT t.id, t.owner, t.title, t.deadline_at, t.is_urgent, t.created_at, t.updated_at, t.completed_at, t.archived_at,
               NULL, NULL, t.recurring_setting_id, t.occurrence_date,
               CASE WHEN t.recurring_setting_id IS NULL THEN 0 ELSE 1 END,
-              t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at
+              t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at, t.description
             FROM tasks t
             WHERE t.archived_at IS NOT NULL AND t.deleted_at IS NULL
             ORDER BY t.archived_at DESC
@@ -722,7 +727,7 @@ fn get_task(state: State<DbState>, owner: String, task_id: String) -> Result<Tas
                 LIMIT 1),
               t.recurring_setting_id, t.occurrence_date,
               CASE WHEN t.recurring_setting_id IS NULL THEN 0 ELSE 1 END,
-              t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at
+              t.suspended_at, t.start_at, t.deleted_at, t.started_at, t.reactivated_at, t.description
             FROM tasks t
             WHERE t.id = ?1 AND t.owner = ?2 AND t.deleted_at IS NULL
             ",
@@ -768,6 +773,7 @@ fn create_task(
     state: State<DbState>,
     owner: String,
     title: String,
+    description: Option<String>,
     deadline_at: Option<String>,
     is_urgent: bool,
     start_at: Option<String>,
@@ -778,6 +784,7 @@ fn create_task(
     if trimmed_title.is_empty() {
         return Err("任务标题不能为空".to_string());
     }
+    let description = normalize_description(description.as_deref())?;
 
     let conn = state.conn.lock().map_err(|err| err.to_string())?;
     let now = now_string();
@@ -801,13 +808,14 @@ fn create_task(
     .map_err(|err| err.to_string())?;
     conn.execute(
         "
-        INSERT INTO tasks (id, owner, title, deadline_at, is_urgent, start_at, created_at, updated_at, sort_order)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7, 0)
+        INSERT INTO tasks (id, owner, title, description, deadline_at, is_urgent, start_at, created_at, updated_at, sort_order)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, 0)
         ",
         params![
             id,
             owner,
             trimmed_title,
+            description,
             deadline_at,
             bool_to_i64(is_urgent),
             start_at,
@@ -816,6 +824,9 @@ fn create_task(
     )
     .map_err(|err| err.to_string())?;
     insert_event(&conn, &id, "created", None, Some(trimmed_title))?;
+    if let Some(task_description) = description.as_deref() {
+        insert_event(&conn, &id, "description_changed", None, Some(task_description))?;
+    }
     if let Some(task_deadline) = query_task(&conn, &owner, &id)?.deadline_at {
         insert_event(&conn, &id, "deadline_changed", None, Some(&task_deadline))?;
     }
@@ -856,6 +867,7 @@ fn update_task(
     owner: String,
     task_id: String,
     title: String,
+    description: Option<String>,
     deadline_at: Option<String>,
     is_urgent: bool,
     start_at: Option<String>,
@@ -867,6 +879,7 @@ fn update_task(
     if trimmed_title.is_empty() {
         return Err("任务标题不能为空".to_string());
     }
+    let description = normalize_description(description.as_deref())?;
     let task = query_task(&conn, &owner, &task_id)?;
     if task.archived_at.is_some() && !task.is_recurring {
         return Err("已归档任务不能修改".to_string());
@@ -891,6 +904,15 @@ fn update_task(
             deadline_at.as_deref(),
         )?;
     }
+    if task.description != description {
+        insert_event(
+            &conn,
+            &task_id,
+            "description_changed",
+            task.description.as_deref(),
+            description.as_deref(),
+        )?;
+    }
     if !task.is_recurring && task.is_urgent != is_urgent {
         insert_event(
             &conn,
@@ -913,11 +935,12 @@ fn update_task(
     conn.execute(
         "
         UPDATE tasks
-        SET title = ?1, deadline_at = ?2, is_urgent = ?3, start_at = ?4, updated_at = ?5
-        WHERE id = ?6 AND owner = ?7
+        SET title = ?1, description = ?2, deadline_at = ?3, is_urgent = ?4, start_at = ?5, updated_at = ?6
+        WHERE id = ?7 AND owner = ?8
         ",
         params![
             trimmed_title,
+            description,
             deadline_at,
             bool_to_i64(if task.is_recurring { task.is_urgent } else { is_urgent }),
             if task.is_recurring { task.start_at.clone() } else { start_at },
@@ -980,7 +1003,7 @@ fn change_task_owner(
     Ok(())
 }
 
-/// 已归档任务的受限编辑：只允许修改任务名称与所属分类，
+/// 已归档任务的受限编辑：只允许修改任务名称、描述与所属分类，
 /// 完成/归档等状态字段保持原样，保存后不改变历史状态。
 #[tauri::command]
 fn update_archived_task(
@@ -988,6 +1011,7 @@ fn update_archived_task(
     owner: String,
     task_id: String,
     title: String,
+    description: Option<String>,
     new_owner: Option<String>,
 ) -> Result<Task, String> {
     let conn = state.conn.lock().map_err(|err| err.to_string())?;
@@ -996,6 +1020,7 @@ fn update_archived_task(
         &owner,
         &task_id,
         &title,
+        description.as_deref(),
         new_owner.as_deref(),
     )
 }
@@ -1005,6 +1030,7 @@ fn apply_update_archived_task(
     owner: &str,
     task_id: &str,
     title: &str,
+    description: Option<&str>,
     new_owner: Option<&str>,
 ) -> Result<Task, String> {
     let owner = normalize_owner(owner)?;
@@ -1015,6 +1041,7 @@ fn apply_update_archived_task(
     if trimmed_title.chars().count() > 80 {
         return Err("任务标题不能超过 80 个字符".to_string());
     }
+    let description = normalize_description(description)?;
 
     let task = query_task(conn, &owner, task_id)?;
     if task.archived_at.is_none() {
@@ -1030,9 +1057,18 @@ fn apply_update_archived_task(
             Some(trimmed_title),
         )?;
     }
+    if task.description != description {
+        insert_event(
+            conn,
+            task_id,
+            "description_changed",
+            task.description.as_deref(),
+            description.as_deref(),
+        )?;
+    }
     conn.execute(
-        "UPDATE tasks SET title = ?1, updated_at = ?2 WHERE id = ?3 AND owner = ?4",
-        params![trimmed_title, now_string(), task_id, owner],
+        "UPDATE tasks SET title = ?1, description = ?2, updated_at = ?3 WHERE id = ?4 AND owner = ?5",
+        params![trimmed_title, description, now_string(), task_id, owner],
     )
     .map_err(|err| err.to_string())?;
 
@@ -2429,7 +2465,7 @@ fn query_task(conn: &Connection, owner: &str, task_id: &str) -> Result<Task, Str
         SELECT id, owner, title, deadline_at, is_urgent, created_at, updated_at, completed_at, archived_at,
           NULL, NULL, recurring_setting_id, occurrence_date,
           CASE WHEN recurring_setting_id IS NULL THEN 0 ELSE 1 END,
-          suspended_at, start_at, deleted_at, started_at, reactivated_at
+          suspended_at, start_at, deleted_at, started_at, reactivated_at, description
         FROM tasks
         WHERE id = ?1 AND owner = ?2
         ",
@@ -2469,6 +2505,7 @@ fn map_task(row: &rusqlite::Row) -> rusqlite::Result<Task> {
         id: row.get(0)?,
         owner: row.get(1)?,
         title: row.get(2)?,
+        description: row.get(19)?,
         deadline_at: row.get(3)?,
         is_urgent: row.get::<_, i64>(4)? == 1,
         created_at: row.get(5)?,
@@ -2615,6 +2652,21 @@ fn normalize_owner(owner: &str) -> Result<String, String> {
 
 fn is_duplicate_column_error(err: &rusqlite::Error) -> bool {
     err.to_string().contains("duplicate column name")
+}
+
+/// 任务描述上限：与标题一样是单行短文本，超出直接报错而不是静默截断。
+const MAX_DESCRIPTION_CHARS: usize = 200;
+
+/// 归一化任务描述：去首尾空白，空串视为「没有描述」。
+fn normalize_description(description: Option<&str>) -> Result<Option<String>, String> {
+    let trimmed = description.map(str::trim).unwrap_or("");
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.chars().count() > MAX_DESCRIPTION_CHARS {
+        return Err(format!("任务描述不能超过 {MAX_DESCRIPTION_CHARS} 个字符"));
+    }
+    Ok(Some(trimmed.to_string()))
 }
 
 #[cfg(test)]
@@ -3025,6 +3077,55 @@ mod local_hardening_tests {
         assert_eq!(linked, 1);
     }
 
+    /// 任务描述：读写都要经过归一化，长度受上限约束。
+    #[test]
+    fn task_description_is_normalized_and_limited() {
+        assert_eq!(normalize_description(None).expect("空描述"), None);
+        assert_eq!(normalize_description(Some("   ")).expect("空白描述"), None);
+        assert_eq!(
+            normalize_description(Some("  会议纪要  ")).expect("描述").as_deref(),
+            Some("会议纪要")
+        );
+        let too_long = "字".repeat(MAX_DESCRIPTION_CHARS + 1);
+        assert!(normalize_description(Some(&too_long)).is_err());
+    }
+
+    /// 查询路径都要带出描述字段（SELECT 列与 map_task 下标必须一致）。
+    #[test]
+    fn task_queries_return_description() {
+        let conn = Connection::open_in_memory().expect("内存库");
+        configure_connection(&conn).expect("配置连接");
+        migrate(&conn).expect("初始化表结构");
+        conn.execute(
+            "INSERT INTO tasks
+               (id, owner, title, description, is_urgent, created_at, updated_at, archived_at)
+             VALUES ('t1', '工作', '有描述的任务', '补充说明', 0,
+                     '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00',
+                     '2026-01-02T00:00:00+00:00')",
+            [],
+        )
+        .expect("写入带描述的任务");
+        conn.execute(
+            "INSERT INTO tasks (id, owner, title, is_urgent, created_at, updated_at)
+             VALUES ('t2', '工作', '没有描述的任务', 0,
+                     '2026-01-01T00:00:00+00:00', '2026-01-01T00:00:00+00:00')",
+            [],
+        )
+        .expect("写入无描述的任务");
+
+        let task = query_task(&conn, "工作", "t1").expect("读取任务");
+        assert_eq!(task.description.as_deref(), Some("补充说明"));
+        assert_eq!(
+            query_task(&conn, "工作", "t2").expect("读取任务").description,
+            None,
+            "没有描述时应为 None 而不是空串"
+        );
+
+        let archived = query_all_archived_tasks(&conn).expect("读取归档任务");
+        assert_eq!(archived.len(), 1, "只有一条归档任务");
+        assert_eq!(archived[0].description.as_deref(), Some("补充说明"));
+    }
+
     /// 已归档任务只允许改标题与分类，状态字段必须保持原样。
     #[test]
     fn archived_task_edit_only_changes_title_and_category() {
@@ -3043,9 +3144,17 @@ mod local_hardening_tests {
         .expect("写入归档任务");
         insert_event(&conn, "t1", "created", None, Some("原标题")).expect("创建日志");
 
-        let updated = apply_update_archived_task(&conn, "工作", "t1", "改名后的任务", Some("学习"))
-            .expect("编辑归档任务");
+        let updated = apply_update_archived_task(
+            &conn,
+            "工作",
+            "t1",
+            "改名后的任务",
+            Some("补充说明"),
+            Some("学习"),
+        )
+        .expect("编辑归档任务");
         assert_eq!(updated.title, "改名后的任务");
+        assert_eq!(updated.description.as_deref(), Some("补充说明"));
         assert_eq!(updated.owner, "学习");
         assert_eq!(updated.status, "completed", "保存后不应改变归档状态");
         assert_eq!(
@@ -3071,7 +3180,10 @@ mod local_hardening_tests {
                 .expect("读取日志");
             rows.collect::<rusqlite::Result<Vec<_>>>().expect("收集日志")
         };
-        assert_eq!(event_types, vec!["created", "title_changed", "owner_changed"]);
+        assert_eq!(
+            event_types,
+            vec!["created", "title_changed", "description_changed", "owner_changed"]
+        );
 
         // 未归档任务不能走归档编辑入口。
         conn.execute(
@@ -3081,9 +3193,9 @@ mod local_hardening_tests {
             [],
         )
         .expect("写入未归档任务");
-        assert!(apply_update_archived_task(&conn, "工作", "t2", "改名", None).is_err());
+        assert!(apply_update_archived_task(&conn, "工作", "t2", "改名", None, None).is_err());
         // 空名称无效
-        assert!(apply_update_archived_task(&conn, "学习", "t1", "   ", None).is_err());
+        assert!(apply_update_archived_task(&conn, "学习", "t1", "   ", None, None).is_err());
     }
 
     /// 分类重命名时，该分类下的任务与周期规则必须一起改归属。

@@ -14,37 +14,50 @@ import { dateTimeToIso, defaultStartTime, localDateInputValue } from "../lib/dat
  * @param {Function} deps.switchCategory     新建到其他分类后切过去
  */
 export function useTaskCreation({ currentCategory, view, refreshActiveTasks, switchCategory }) {
-  const draft = reactive({
-    title: "",
-    // 所属分类：默认当前分类，可在新建表单里改到别的分类。
-    category: "",
-    isUrgent: false,
-    isRecurring: false,
-    isFuture: false,
-    startAt: "",
-    startAtTime: "",
-    dateRangeType: "long",
-    startDate: localDateInputValue(),
-    endDate: "",
-    frequencyType: "daily",
-    weekdays: [],
-    repeatCount: 1,
-    generateTime: "06:00",
-    milestones: [],
-    milestoneDraftTitle: "",
-    milestoneDraftPlannedAt: "",
-    milestoneDraftPlannedAtTime: "",
-    milestoneFormOpen: false,
-  });
+  /** 新建任务表单的初始值；每次用完都回到这里，避免带上一次任务的记忆。 */
+  function initialDraft() {
+    return {
+      title: "",
+      description: "",
+      // 所属分类：默认当前分类，可在新建表单里改到别的分类。
+      category: "",
+      isUrgent: false,
+      isRecurring: false,
+      isFuture: false,
+      startAt: "",
+      startAtTime: "",
+      dateRangeType: "long",
+      startDate: localDateInputValue(),
+      endDate: "",
+      frequencyType: "daily",
+      weekdays: [],
+      repeatCount: 1,
+      generateTime: "06:00",
+      milestones: [],
+      milestoneDraftTitle: "",
+      milestoneDraftPlannedAt: "",
+      milestoneDraftPlannedAtTime: "",
+      milestoneFormOpen: false,
+    };
+  }
+
+  const draft = reactive(initialDraft());
 
   /** 打开新建页时把所属分类重置为当前分类。 */
   function syncDraftCategory() {
     draft.category = currentCategory.value;
   }
 
+  /** 建完任务（或周期规则）后整份重置，下一次新建从干净状态开始。 */
+  function resetDraft() {
+    Object.assign(draft, initialDraft());
+    draft.category = currentCategory.value;
+  }
+
   async function createTask() {
     if (!draft.title) return;
     const owner = draft.category || currentCategory.value;
+    const description = draft.description.trim() || null;
     if (draft.isRecurring) {
       await invoke("create_recurring_task_setting", {
         owner,
@@ -58,19 +71,7 @@ export function useTaskCreation({ currentCategory, view, refreshActiveTasks, swi
         repeatCount: draft.repeatCount,
         generateTime: draft.generateTime,
       });
-      draft.title = "";
-      draft.isUrgent = false;
-      draft.isRecurring = false;
-      draft.isFuture = false;
-      draft.startAt = "";
-      draft.startAtTime = "";
-      draft.dateRangeType = "long";
-      draft.startDate = localDateInputValue();
-      draft.endDate = "";
-      draft.frequencyType = "daily";
-      draft.weekdays = [];
-      draft.generateTime = "06:00";
-      draft.category = currentCategory.value;
+      resetDraft();
       if (owner && owner !== currentCategory.value && switchCategory) {
         await switchCategory(owner);
         return;
@@ -86,22 +87,13 @@ export function useTaskCreation({ currentCategory, view, refreshActiveTasks, swi
     await invoke("create_task", {
       owner,
       title: draft.title,
+      description,
       deadlineAt: null,
       isUrgent: draft.isUrgent,
       startAt: draft.isFuture ? dateTimeToIso(draft.startAt, draft.startAtTime) : null,
       milestones: milestones.length ? milestones : null,
     });
-    draft.title = "";
-    draft.isUrgent = false;
-    draft.isRecurring = false;
-    draft.isFuture = false;
-    draft.startAt = "";
-    draft.startAtTime = "";
-    draft.milestones = [];
-    draft.milestoneDraftTitle = "";
-    draft.milestoneDraftPlannedAt = "";
-    draft.milestoneDraftPlannedAtTime = "";
-    draft.category = currentCategory.value;
+    resetDraft();
     // 建到别的分类时直接切过去，避免“创建成功但当前列表里看不到”。
     if (owner && owner !== currentCategory.value && switchCategory) {
       await switchCategory(owner);
@@ -133,5 +125,5 @@ export function useTaskCreation({ currentCategory, view, refreshActiveTasks, swi
     }
   }
 
-  return { draft, createTask, syncDraftCategory, addDraftMilestone, removeDraftMilestone, toggleFutureTask };
+  return { draft, createTask, syncDraftCategory, resetDraft, addDraftMilestone, removeDraftMilestone, toggleFutureTask };
 }

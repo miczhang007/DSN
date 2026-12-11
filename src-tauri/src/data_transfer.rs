@@ -61,6 +61,9 @@ struct TaskRecord {
     owner: String,
     #[serde(default)]
     title: String,
+    /// 任务简单描述；旧备份没有该字段，导入后为空。
+    #[serde(default)]
+    description: Option<String>,
     deadline_at: Option<String>,
     #[serde(default)]
     is_urgent: bool,
@@ -286,7 +289,7 @@ fn db_error(err: rusqlite::Error) -> String {
 fn query_export_tasks(conn: &Connection) -> Result<Vec<TaskRecord>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, owner, title, deadline_at, is_urgent, created_at, updated_at,
+            "SELECT id, owner, title, description, deadline_at, is_urgent, created_at, updated_at,
                     completed_at, archived_at, deleted_at, sort_order,
                     sort_order_before_progress,
                     recurring_setting_id, occurrence_date, suspended_at, start_at,
@@ -300,21 +303,22 @@ fn query_export_tasks(conn: &Connection) -> Result<Vec<TaskRecord>, String> {
                 id: row.get(0)?,
                 owner: row.get(1)?,
                 title: row.get(2)?,
-                deadline_at: row.get(3)?,
-                is_urgent: row.get::<_, i64>(4)? == 1,
-                created_at: row.get(5)?,
-                updated_at: row.get(6)?,
-                completed_at: row.get(7)?,
-                archived_at: row.get(8)?,
-                deleted_at: row.get(9)?,
-                sort_order: row.get(10)?,
-                sort_order_before_progress: row.get(11)?,
-                recurring_setting_id: row.get(12)?,
-                occurrence_date: row.get(13)?,
-                suspended_at: row.get(14)?,
-                start_at: row.get(15)?,
-                started_at: row.get(16)?,
-                reactivated_at: row.get(17)?,
+                description: row.get(3)?,
+                deadline_at: row.get(4)?,
+                is_urgent: row.get::<_, i64>(5)? == 1,
+                created_at: row.get(6)?,
+                updated_at: row.get(7)?,
+                completed_at: row.get(8)?,
+                archived_at: row.get(9)?,
+                deleted_at: row.get(10)?,
+                sort_order: row.get(11)?,
+                sort_order_before_progress: row.get(12)?,
+                recurring_setting_id: row.get(13)?,
+                occurrence_date: row.get(14)?,
+                suspended_at: row.get(15)?,
+                start_at: row.get(16)?,
+                started_at: row.get(17)?,
+                reactivated_at: row.get(18)?,
             })
         })
         .map_err(db_error)?;
@@ -621,15 +625,16 @@ fn clear_all_data(conn: &Connection) -> Result<(), String> {
 fn upsert_task(conn: &Connection, task: &TaskRecord) -> Result<(), String> {
     conn.execute(
         "INSERT INTO tasks (
-           id, owner, title, deadline_at, is_urgent, created_at, updated_at,
+           id, owner, title, description, deadline_at, is_urgent, created_at, updated_at,
            completed_at, archived_at, deleted_at, sort_order,
            sort_order_before_progress,
            recurring_setting_id, occurrence_date, suspended_at, start_at,
            started_at, reactivated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)
          ON CONFLICT(id) DO UPDATE SET
            owner = excluded.owner,
            title = excluded.title,
+           description = excluded.description,
            deadline_at = excluded.deadline_at,
            is_urgent = excluded.is_urgent,
            created_at = excluded.created_at,
@@ -649,6 +654,7 @@ fn upsert_task(conn: &Connection, task: &TaskRecord) -> Result<(), String> {
             task.id,
             task.owner.trim(),
             task.title.trim(),
+            task.description.as_deref().map(str::trim).filter(|value| !value.is_empty()),
             task.deadline_at,
             if task.is_urgent { 1_i64 } else { 0_i64 },
             task.created_at,
@@ -1138,6 +1144,7 @@ mod tests {
             id: id.to_string(),
             owner: owner.to_string(),
             title: title.to_string(),
+            description: None,
             deadline_at: None,
             is_urgent: false,
             created_at: "2026-01-01T00:00:00+00:00".to_string(),

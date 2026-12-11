@@ -338,6 +338,107 @@ describe("桌面便签核心交互", () => {
     expect(invokeMock).toHaveBeenCalledWith("create_task", expect.objectContaining({ owner: "测试分类", title: "整理资料" }));
   });
 
+  it("新建任务可填写描述，描述随标题一起提交", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await openAddForCategory(wrapper);
+    await wrapper.find('input[maxlength="80"]').setValue("整理资料");
+    await wrapper.find('input[aria-label="任务描述"]').setValue("把本周的会议纪要归档");
+    await wrapper.findAll("button").find((button) => button.text() === "添加任务").trigger("click");
+    expect(invokeMock).toHaveBeenCalledWith(
+      "create_task",
+      expect.objectContaining({ title: "整理资料", description: "把本周的会议纪要归档" }),
+    );
+  });
+
+  it("描述留空时提交 null，不写入空字符串", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await openAddForCategory(wrapper);
+    await wrapper.find('input[maxlength="80"]').setValue("没有描述的任务");
+    await wrapper.findAll("button").find((button) => button.text() === "添加任务").trigger("click");
+    expect(invokeMock).toHaveBeenCalledWith(
+      "create_task",
+      expect.objectContaining({ title: "没有描述的任务", description: null }),
+    );
+  });
+
+  it("建完任务后再进新建页，不保留上一次的标题、描述、紧急标记与节点", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await openAddForCategory(wrapper);
+    await wrapper.find('input[maxlength="80"]').setValue("上一次的任务");
+    await wrapper.find('input[aria-label="任务描述"]').setValue("上一次的描述");
+    const urgentCheckbox = wrapper
+      .findAll('input[type="checkbox"]')
+      .find((input) => input.element.closest("label").textContent.includes("紧急"));
+    await urgentCheckbox.setValue(true);
+    await wrapper.findAll("button").find((button) => button.text() === "添加节点").trigger("click");
+    await wrapper.find('input[placeholder="节点名称"]').setValue("上一次的节点");
+    await wrapper.find("form.milestone-form").trigger("submit");
+    await wrapper.findAll("button").find((button) => button.text() === "添加任务").trigger("click");
+    await flushApp();
+
+    // 再次进入新建页：所有字段都应回到初始状态
+    await openAddForCategory(wrapper);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('input[maxlength="80"]').element.value).toBe("");
+    expect(wrapper.find('input[aria-label="任务描述"]').element.value).toBe("");
+    const urgentCheckboxAgain = wrapper
+      .findAll('input[type="checkbox"]')
+      .find((input) => input.element.closest("label").textContent.includes("紧急"));
+    expect(urgentCheckboxAgain.element.checked).toBe(false);
+    expect(wrapper.findAll(".draft-row").length).toBe(0);
+    expect(wrapper.find("form.milestone-form").exists()).toBe(false);
+  });
+
+  it("任务列表在标题下方展示任务描述", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    invokeMock.activeTasks = [
+      { ...taskFixture, id: "t1", title: "带描述的任务", description: "这是补充说明" },
+      { ...taskFixture, id: "t2", title: "没有描述的任务", description: null },
+    ];
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await flushApp();
+    const descriptions = wrapper.findAll(".task-description");
+    expect(descriptions.length).toBe(1);
+    expect(descriptions[0].text()).toBe("这是补充说明");
+  });
+
+  it("详情页可编辑并保存任务描述", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    const task = { ...taskFixture, id: "t1", title: "写周报", description: "旧的描述" };
+    invokeMock.activeTasks = [task];
+    invokeMock.mockImplementation(async (command) => {
+      if (command === "list_active_tasks") return invokeMock.activeTasks;
+      if (command === "get_task") return invokeMock.activeTasks[0];
+      if (command === "get_task_events" || command === "list_milestones") return [];
+      if (command === "is_auto_start_enabled") return false;
+      return null;
+    });
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await flushApp();
+    await wrapper.find(".task-main").trigger("click");
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".detail-description").text()).toBe("旧的描述");
+    await wrapper.findAll("button").find((button) => button.text() === "编辑").trigger("click");
+    await wrapper.vm.$nextTick();
+    const descriptionInput = wrapper.find('.detail-edit-panel input[aria-label="任务描述"]');
+    expect(descriptionInput.element.value).toBe("旧的描述");
+    await descriptionInput.setValue("新的描述");
+    await wrapper.findAll("button").find((button) => button.text() === "保存变更").trigger("click");
+    await flushApp();
+    expect(invokeMock).toHaveBeenCalledWith(
+      "update_task",
+      expect.objectContaining({ taskId: "t1", description: "新的描述" }),
+    );
+  });
+
   it("勾选未来任务后创建任务提交开始执行时间（未指定时间仅存日期）", async () => {
     localStorage.setItem("current-category", "测试分类");
     const wrapper = mountApp();
@@ -1595,6 +1696,7 @@ describe("桌面便签核心交互", () => {
       owner: "测试分类",
       taskId: "archived-1",
       title: "改名后的历史任务",
+      description: null,
       newOwner: null,
     });
     expect(wrapper.find(".detail-summary strong").text()).toBe("改名后的历史任务");
@@ -1629,6 +1731,7 @@ describe("桌面便签核心交互", () => {
       owner: "测试分类",
       taskId: "archived-1",
       title: "整理旧资料",
+      description: null,
       newOwner: "归档分类",
     });
     expect(wrapper.find(".history-view").exists()).toBe(true);

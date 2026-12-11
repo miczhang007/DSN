@@ -50,6 +50,7 @@ export function useTaskDetail({
   const milestoneEditDraft = reactive({ title: "", plannedAt: "", plannedAtTime: "" });
   const editDraft = reactive({
     title: "",
+    description: "",
     category: "",
     isUrgent: false,
     isFuture: false,
@@ -63,7 +64,7 @@ export function useTaskDetail({
   const detailEditOpen = ref(false);
   // 已归档任务的受限编辑：只改名称与分类，状态保持不变。
   const archivedEditOpen = ref(false);
-  const archivedEditDraft = reactive({ title: "", category: "" });
+  const archivedEditDraft = reactive({ title: "", description: "", category: "" });
   const progressFormOpen = ref(false);
   const detailReturnView = ref("home");
   // 生命周期日志默认只展开任务主流程（创建/挂起/激活/进行中/完成/进度），
@@ -90,11 +91,13 @@ export function useTaskDetail({
     detailReturnView.value = view.value === "history" ? "history" : view.value === "recurring-setting" ? "recurring-setting" : "home";
     selectedTask.value = task;
     editDraft.title = task.title;
+    editDraft.description = task.description || "";
     editDraft.category = task.owner || currentCategory.value;
     editDraft.isUrgent = Boolean(task.is_urgent);
     editDraft.isFuture = Boolean(task.start_at);
     archivedEditOpen.value = false;
     archivedEditDraft.title = task.title;
+    archivedEditDraft.description = task.description || "";
     archivedEditDraft.category = task.owner || currentCategory.value;
     const startParts = splitIsoForInput(task.start_at);
     editDraft.startAt = startParts.date;
@@ -144,6 +147,7 @@ export function useTaskDetail({
     if (!selectedTask.value) return;
     if (!archivedEditOpen.value) {
       archivedEditDraft.title = selectedTask.value.title;
+      archivedEditDraft.description = selectedTask.value.description || "";
       archivedEditDraft.category = selectedTask.value.owner || currentCategory.value;
     }
     archivedEditOpen.value = !archivedEditOpen.value;
@@ -160,6 +164,7 @@ export function useTaskDetail({
         owner: taskOwner,
         taskId: selectedTask.value.id,
         title: archivedEditDraft.title,
+        description: archivedEditDraft.description.trim() || null,
         newOwner: moved ? targetCategory : null,
       });
       const returnView = detailReturnView.value;
@@ -376,6 +381,7 @@ export function useTaskDetail({
       owner: currentCategory.value,
       taskId: selectedTask.value.id,
       title: editDraft.title,
+      description: editDraft.description.trim() || null,
       deadlineAt: null,
       isUrgent: editDraft.isUrgent,
       startAt:
