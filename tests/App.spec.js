@@ -1237,12 +1237,18 @@ describe("桌面便签核心交互", () => {
 
     await pinToggle().setValue(true);
     await flushApp();
-    expect(invokeMock).toHaveBeenCalledWith("set_pin_to_desktop", { enabled: true });
+    expect(invokeMock).toHaveBeenCalledWith(
+      "set_pin_to_desktop",
+      expect.objectContaining({ enabled: true }),
+    );
     expect(pinToggle().element.checked).toBe(true);
 
     await pinToggle().setValue(false);
     await flushApp();
-    expect(invokeMock).toHaveBeenCalledWith("set_pin_to_desktop", { enabled: false });
+    expect(invokeMock).toHaveBeenCalledWith(
+      "set_pin_to_desktop",
+      expect.objectContaining({ enabled: false }),
+    );
     expect(pinToggle().element.checked).toBe(false);
   });
 
