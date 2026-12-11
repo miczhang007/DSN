@@ -16,7 +16,11 @@ mod task_merge;
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const AUTO_START_VALUE_NAME: &str = "StickyNote";
 // Local\ 前缀表示仅当前登录会话可见；进程退出时由内核释放，不会残留死锁。
+// 开发版用独立互斥量，避免和已安装的正式版互相顶掉（正式版常驻开机自启）。
+#[cfg(not(debug_assertions))]
 const SINGLE_INSTANCE_MUTEX: &str = r"Local\DesktopStickyNote.SingleInstance";
+#[cfg(debug_assertions)]
+const SINGLE_INSTANCE_MUTEX: &str = r"Local\DesktopStickyNote.SingleInstance.Dev";
 
 struct DbState {
     conn: Mutex<Connection>,
@@ -216,6 +220,9 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .map_err(|err| format!("应用初始化失败：{err}"))?;
+            // 开发版用独立数据目录：既不碰正式版的数据库，也便于从空库验证迁移。
+            #[cfg(debug_assertions)]
+            let app_data_dir = app_data_dir.join("dev");
             fs::create_dir_all(&app_data_dir).map_err(|err| format!("应用初始化失败：{err}"))?;
             let db_path = app_data_dir.join("desktop-sticky-note.sqlite3");
             let conn = open_database(&db_path).map_err(|err| format!("无法打开数据库：{err}"))?;
@@ -303,6 +310,10 @@ fn write_startup_log(message: &str) {
     if fs::create_dir_all(&log_dir).is_err() {
         return;
     }
+    // 开发版单独记日志，避免和正式版混在一起排查。
+    #[cfg(debug_assertions)]
+    let log_path = log_dir.join("startup-dev.log");
+    #[cfg(not(debug_assertions))]
     let log_path = log_dir.join("startup.log");
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(log_path) {
         let _ = writeln!(file, "{} | {message}", Utc::now().to_rfc3339());

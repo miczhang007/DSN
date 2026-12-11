@@ -21,6 +21,9 @@ pub type Handle = *mut c_void;
 const GWL_EXSTYLE: i32 = -20;
 const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 const WS_EX_APPWINDOW: isize = 0x0004_0000;
+/// `GetAncestor` 的取值：真正的父窗口。`GetParent` 对 WS_POPUP 顶层窗口返回的是 owner，
+/// 用它校验挂载结果会误判成“没挂上”。
+const GA_PARENT: u32 = 1;
 /// Explorer 收到它会生成承载壁纸的 WorkerW（未公开消息）。
 const WM_SPAWN_WORKER: u32 = 0x052C;
 const SMTO_NORMAL: u32 = 0x0000;
@@ -47,7 +50,8 @@ extern "system" {
         result: *mut usize,
     ) -> isize;
     fn SetParent(child: Handle, parent: Handle) -> Handle;
-    fn GetParent(hwnd: Handle) -> Handle;
+    fn GetAncestor(hwnd: Handle, flags: u32) -> Handle;
+    fn GetDesktopWindow() -> Handle;
     fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
     fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
     fn GetClassNameW(hwnd: Handle, buffer: *mut u16, max_count: i32) -> i32;
@@ -129,6 +133,11 @@ fn find_worker_wallpaper() -> Option<Handle> {
     }
 }
 
+/// 真正的父窗口；顶层窗口返回桌面窗口，而不是 null。
+fn parent_of(hwnd: Handle) -> Handle {
+    unsafe { GetAncestor(hwnd, GA_PARENT) }
+}
+
 /// 把窗口挂到桌面层，并从任务栏 / Alt+Tab 列表里隐去。
 pub fn attach(hwnd: Handle) -> Result<(), String> {
     if hwnd.is_null() {
@@ -137,9 +146,17 @@ pub fn attach(hwnd: Handle) -> Result<(), String> {
     let target = find_worker_wallpaper().ok_or_else(|| "找不到桌面窗口".to_string())?;
     unsafe {
         SetParent(hwnd, target);
-        if GetParent(hwnd) != target {
-            return Err("挂到桌面层失败（SetParent 未生效）".to_string());
-        }
+    }
+    let parent = parent_of(hwnd);
+    if parent != target {
+        return Err(format!(
+            "挂到桌面层失败（目标 {:?}，实际父窗口 {:?}，其类名 {}）",
+            target,
+            parent,
+            class_name(parent)
+        ));
+    }
+    unsafe {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (style & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
@@ -166,6 +183,9 @@ pub fn is_attached(hwnd: Handle) -> bool {
     if hwnd.is_null() {
         return false;
     }
-    let parent = unsafe { GetParent(hwnd) };
-    !parent.is_null() && class_name(parent) == "WorkerW"
+    let parent = parent_of(hwnd);
+    if parent.is_null() || parent == unsafe { GetDesktopWindow() } {
+        return false;
+    }
+    class_name(parent) == "WorkerW"
 }
