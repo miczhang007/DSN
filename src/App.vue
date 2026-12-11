@@ -985,8 +985,20 @@ async function changePinToDesktop(enabled) {
   try {
     const attached = await invoke("set_pin_to_desktop", { enabled });
     pinnedToDesktop.value = attached;
-    if (enabled && !attached) {
-      showNotice("桌面层挂载失败，已保持普通窗口");
+    if (!enabled || !attached) {
+      if (enabled) showNotice("桌面层挂载失败，已保持普通窗口");
+      return;
+    }
+    // 挂载后自检：窗口层级变化后若 WebView2 没按窗口尺寸重排，会表现为
+    // 内容错位、点击无响应。发现内宽与窗口宽度对不上就立即还原，
+    // 避免把用户卡在一个看不明白、又点不动的窗口里。
+    await nextTick();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const expected = Math.round(window.outerWidth);
+    if (expected > 0 && Math.abs(window.innerWidth - expected) > 16) {
+      await invoke("set_pin_to_desktop", { enabled: false });
+      pinnedToDesktop.value = false;
+      showNotice("钉在桌面后界面渲染异常，已自动还原");
     }
   } catch (err) {
     pinnedToDesktop.value = false;

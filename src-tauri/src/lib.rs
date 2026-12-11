@@ -2212,6 +2212,10 @@ fn set_pin_to_desktop(app: AppHandle, enabled: bool) -> Result<bool, String> {
             "钉在桌面：enabled={enabled} attached={attached} outcome={outcome:?}"
         ));
         outcome?;
+        // 挂载改变了窗口层级，强制让 WebView2 按当前尺寸重排一次。
+        if let Ok(size) = window.inner_size() {
+            desktop_pin::relayout(hwnd, size.width, size.height);
+        }
         Ok(attached)
     }
     #[cfg(not(windows))]

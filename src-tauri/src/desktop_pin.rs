@@ -19,11 +19,21 @@ use std::ffi::c_void;
 pub type Handle = *mut c_void;
 
 const GWL_EXSTYLE: i32 = -20;
+const GWL_STYLE: i32 = -16;
+const WS_CHILD: isize = 0x4000_0000;
+const WS_POPUP: isize = 0x8000_0000;
 const WS_EX_TOOLWINDOW: isize = 0x0000_0080;
 const WS_EX_APPWINDOW: isize = 0x0004_0000;
 /// `GetAncestor` 的取值：真正的父窗口。`GetParent` 对 WS_POPUP 顶层窗口返回的是 owner，
 /// 用它校验挂载结果会误判成“没挂上”。
 const GA_PARENT: u32 = 1;
+const SWP_NOSIZE: u32 = 0x0001;
+const SWP_NOMOVE: u32 = 0x0002;
+const SWP_NOZORDER: u32 = 0x0004;
+const SWP_NOACTIVATE: u32 = 0x0010;
+const SWP_FRAMECHANGED: u32 = 0x0020;
+const WM_SIZE: u32 = 0x0005;
+const SIZE_RESTORED: usize = 0;
 /// Explorer 收到它会生成承载壁纸的 WorkerW（未公开消息）。
 const WM_SPAWN_WORKER: u32 = 0x052C;
 const SMTO_NORMAL: u32 = 0x0000;
@@ -54,6 +64,16 @@ extern "system" {
     fn GetDesktopWindow() -> Handle;
     fn SetWindowLongPtrW(hwnd: Handle, index: i32, value: isize) -> isize;
     fn GetWindowLongPtrW(hwnd: Handle, index: i32) -> isize;
+    fn SetWindowPos(
+        hwnd: Handle,
+        insert_after: Handle,
+        x: i32,
+        y: i32,
+        cx: i32,
+        cy: i32,
+        flags: u32,
+    ) -> i32;
+    fn SendMessageW(hwnd: Handle, msg: u32, wparam: usize, lparam: isize) -> isize;
     fn GetClassNameW(hwnd: Handle, buffer: *mut u16, max_count: i32) -> i32;
 }
 
@@ -160,8 +180,38 @@ pub fn attach(hwnd: Handle) -> Result<(), String> {
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (style & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+
+        // 关键：只 SetParent 不改样式时，窗口仍是“有父窗口的顶层窗口”，
+        // WebView2 的合成与命中测试都会错位（表现为内容被裁、点击无响应）。
+        // 真正切成子窗口，并让系统重算非客户区。
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let next = (style & !WS_POPUP) | WS_CHILD;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, next);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
     }
     Ok(())
+}
+
+/// 让 WebView2 按当前窗口尺寸重新排版一次。
+///
+/// 窗口被重新挂载后，WebView2 里记录的还是挂载前的尺寸/合成信息，
+/// 必须收到一次 `WM_SIZE` 才会按新的父窗口重算，否则会出现“内容缩放错、点不动”。
+pub fn relayout(hwnd: Handle, width: u32, height: u32) {
+    if hwnd.is_null() {
+        return;
+    }
+    let lparam = (((height & 0xFFFF) << 16) | (width & 0xFFFF)) as isize;
+    unsafe {
+        SendMessageW(hwnd, WM_SIZE, SIZE_RESTORED, lparam);
+    }
 }
 
 /// 取消钉桌面，恢复成普通顶层窗口。
@@ -171,9 +221,21 @@ pub fn detach(hwnd: Handle) -> Result<(), String> {
     }
     unsafe {
         SetParent(hwnd, std::ptr::null_mut());
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let next = (style & !WS_CHILD) | WS_POPUP;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, next);
         let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
         let next = (style & !WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW;
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next);
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED,
+        );
     }
     Ok(())
 }
