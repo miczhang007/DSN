@@ -99,6 +99,41 @@ button {
   background: transparent;
 }
 
+/* 钉在桌面（置底）：窗口落在桌面上时透明留白会被画成黑色，
+   因此钉住期间改为不透明纸张底、去掉外沿留白与圆角阴影，并在顶部显示钉住标记。 */
+.app-shell.pinned-to-desktop {
+  padding: 0;
+  background: var(--paper);
+}
+
+.pinned-to-desktop .note {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.pin-badge {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 8px 2px 6px;
+  color: var(--ink-soft);
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.42);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.pin-badge-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--ink-soft);
+}
+
 .theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
 .theme-green  { --paper: #d8ecc4; --paper-hi: #f1fbe4; }
 .theme-pink   { --paper: #f6d2dc; --paper-hi: #fff0f4; }

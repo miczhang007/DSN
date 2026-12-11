@@ -1,5 +1,5 @@
 <template>
-  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`]">
+  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`, { 'pinned-to-desktop': pinnedToDesktop }]">
     <section
       class="note"
       :class="{ 'is-subview': view !== 'home' }"
@@ -22,6 +22,24 @@
         >
           {{ viewTitle }}
         </h1>
+        <span
+          v-if="pinnedToDesktop"
+          class="pin-badge"
+          :title="'已钉在桌面：窗口置底，点其它窗口会盖住它'"
+          aria-label="已钉在桌面"
+        >
+          <svg class="pin-badge-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M9.5 3.5h5l-.8 4.6 2.8 2.6v1.6h-3.4v6.2l-1.1 1.9-1.1-1.9v-6.2H7.5V10l2.8-2.6-.8-4z"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>已钉住</span>
+        </span>
         <div class="header-actions" v-if="view === 'home'">
           <button
             class="icon-button minimize-button"
@@ -51,6 +69,7 @@
         :note-font="noteFont"
         :note-signature="noteSignature"
         :auto-start-enabled="autoStartEnabled"
+        :pinned-to-desktop="pinnedToDesktop"
         @history="openHistory"
         @recurring-settings="openRecurringSettings"
         @categories="openCategoryManager"
@@ -60,10 +79,11 @@
         @exit="exitApp"
         @close="closeMenu"
         @change-size="changeNoteSize"
-        @change-theme="changeNoteTheme"
+        @change-theme="changeNoteThemeAndPinColor"
         @change-font="changeNoteFont"
         @change-signature="changeSignature"
         @change-auto-start="changeAutoStart"
+        @change-pin-desktop="changePinToDesktop"
       />
 
       <div
@@ -916,6 +936,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import AboutView from "./components/AboutView.vue";
 import AppMenu from "./components/AppMenu.vue";
@@ -975,6 +996,44 @@ const {
   applyPreferences,
 } = useNoteSettings({ closeMenu, notify: showNotice });
 
+// 钉在桌面（降级版）：窗口置底 + 不占任务栏。钉住期间改用不透明纸张底色，
+// 否则透明留白落在桌面上会变黑。状态以后端返回的真实结果为准。
+const pinnedToDesktop = ref(false);
+let unlistenPinEvent = null;
+
+/** 当前主题的纸张色，用作钉住时的窗口不透明底色。 */
+function paperBackgroundColor() {
+  const shell = document.querySelector(".app-shell");
+  const value = shell
+    ? getComputedStyle(shell).getPropertyValue("--paper").trim()
+    : "";
+  return value || "#f7e6a3";
+}
+
+async function applyPinToDesktop(enabled) {
+  return invoke("set_pin_to_desktop", {
+    enabled,
+    backgroundColor: paperBackgroundColor(),
+  });
+}
+
+async function changePinToDesktop(enabled) {
+  try {
+    const pinned = await applyPinToDesktop(enabled);
+    pinnedToDesktop.value = pinned;
+  } catch (err) {
+    pinnedToDesktop.value = false;
+    showNotice(err, "钉在桌面失败");
+  }
+}
+
+/** 主题变化时同步钉住状态下的窗口底色，避免取消钉住后残留旧纸色。 */
+function changeNoteThemeAndPinColor(theme) {
+  changeNoteTheme(theme);
+  if (pinnedToDesktop.value) {
+    applyPinToDesktop(true).catch(() => {});
+  }
+}
 // openTask 由 useTaskDetail 提供，而 useTaskList 需要它、useTaskDetail 又需要
 // useTaskList 的 refreshActiveTasks —— 用函数声明延迟解析，打断循环依赖。
 function openTaskDeferred(task) {
@@ -1317,6 +1376,22 @@ let tabsResizeObserver = null;
 onMounted(async () => {
   hydrateCategories();
   loadSettings();
+  // 便签可能在上次运行中处于钉住状态（真实状态在 Rust 侧），挂载时对齐一次；
+  // 之后的变化由后端事件推送。
+  try {
+    pinnedToDesktop.value = Boolean(await invoke("is_pin_to_desktop"));
+  } catch {
+    pinnedToDesktop.value = false;
+  }
+  listen("pin-to-desktop-changed", (event) => {
+    pinnedToDesktop.value = Boolean(event.payload);
+  })
+    .then((unlisten) => {
+      unlistenPinEvent = unlisten;
+    })
+    .catch(() => {
+      // 非 Tauri 环境（如单元测试）没有事件通道，忽略即可。
+    });
   window.addEventListener("keydown", handleKeydown);
   window.addEventListener("pointerdown", closeExpandedHistoryActions, true);
 
@@ -1352,6 +1427,8 @@ onUnmounted(() => {
   tabsResizeObserver?.disconnect();
   tabsResizeObserver = null;
   if (recurringRefreshTimer) window.clearInterval(recurringRefreshTimer);
+  unlistenPinEvent?.();
+  unlistenPinEvent = null;
   setErrorReporter(null);
 });
 

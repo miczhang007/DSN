@@ -1217,6 +1217,46 @@ describe("桌面便签核心交互", () => {
     alertSpy.mockRestore();
   });
 
+  it("菜单可切换钉在桌面，开关与顶部标记跟随后端状态", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    invokeMock.mockImplementation(async (command, args) => {
+      if (command === "list_active_tasks") return [];
+      if (command === "is_auto_start_enabled") return false;
+      if (command === "is_pin_to_desktop") return false;
+      if (command === "set_pin_to_desktop") return args.enabled;
+      return null;
+    });
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await flushApp();
+    expect(wrapper.find(".pin-badge").exists()).toBe(false);
+
+    await wrapper.find(".menu-button").trigger("click");
+    const pinToggle = () =>
+      wrapper
+        .findAll('input[role="switch"]')
+        .find((input) => input.element.closest("label").textContent.includes("钉在桌面"));
+    await pinToggle().setValue(true);
+    await flushApp();
+    expect(invokeMock).toHaveBeenCalledWith(
+      "set_pin_to_desktop",
+      expect.objectContaining({ enabled: true }),
+    );
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".pin-badge").exists()).toBe(true);
+    expect(wrapper.find(".app-shell").classes()).toContain("pinned-to-desktop");
+
+    await pinToggle().setValue(false);
+    await flushApp();
+    expect(invokeMock).toHaveBeenCalledWith(
+      "set_pin_to_desktop",
+      expect.objectContaining({ enabled: false }),
+    );
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find(".pin-badge").exists()).toBe(false);
+    expect(wrapper.find(".app-shell").classes()).not.toContain("pinned-to-desktop");
+  });
+
   it("生命周期日志在任务详情中展示", async () => {
     invokeMock.activeTasks = [taskFixture];
     localStorage.setItem("current-category", "测试分类");
