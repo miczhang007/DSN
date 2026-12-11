@@ -72,6 +72,16 @@
       </div>
 
       <label class="menu-toggle">
+        <span>钉在桌面</span>
+        <input
+          :checked="pinnedToDesktop"
+          type="checkbox"
+          role="switch"
+          @change="$emit('change-pin-desktop', $event.target.checked)"
+        />
+      </label>
+
+      <label class="menu-toggle">
         <span>开机自启动</span>
         <input
           :checked="autoStartEnabled"
@@ -96,6 +106,7 @@ defineProps({
   noteFont: { type: String, default: "xikai" },
   noteSignature: { type: String, default: "" },
   autoStartEnabled: { type: Boolean, default: false },
+  pinnedToDesktop: { type: Boolean, default: false },
 });
 
 defineEmits([
@@ -112,6 +123,7 @@ defineEmits([
   "change-font",
   "change-signature",
   "change-auto-start",
+  "change-pin-desktop",
 ]);
 
 const sizeOptions = [

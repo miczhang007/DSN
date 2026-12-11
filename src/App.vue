@@ -51,6 +51,7 @@
         :note-font="noteFont"
         :note-signature="noteSignature"
         :auto-start-enabled="autoStartEnabled"
+        :pinned-to-desktop="pinnedToDesktop"
         @history="openHistory"
         @recurring-settings="openRecurringSettings"
         @categories="openCategoryManager"
@@ -64,6 +65,7 @@
         @change-font="changeNoteFont"
         @change-signature="changeSignature"
         @change-auto-start="changeAutoStart"
+        @change-pin-desktop="changePinToDesktop"
       />
 
       <div
@@ -974,6 +976,23 @@ const {
   getPreferences,
   applyPreferences,
 } = useNoteSettings({ closeMenu, notify: showNotice });
+
+// 钉在桌面（实验）：窗口挂到 Explorer 桌面层后，Win+D 不再隐藏它，
+// 但会被任何普通窗口盖住。状态以 Rust 端返回的真实结果为准。
+const pinnedToDesktop = ref(false);
+
+async function changePinToDesktop(enabled) {
+  try {
+    const attached = await invoke("set_pin_to_desktop", { enabled });
+    pinnedToDesktop.value = attached;
+    if (enabled && !attached) {
+      showNotice("桌面层挂载失败，已保持普通窗口");
+    }
+  } catch (err) {
+    pinnedToDesktop.value = false;
+    showNotice(err, "钉在桌面失败");
+  }
+}
 
 // openTask 由 useTaskDetail 提供，而 useTaskList 需要它、useTaskDetail 又需要
 // useTaskList 的 refreshActiveTasks —— 用函数声明延迟解析，打断循环依赖。

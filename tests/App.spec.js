@@ -1206,12 +1206,44 @@ describe("桌面便签核心交互", () => {
     await wrapper.vm.$nextTick();
     await flushApp();
     await wrapper.find(".menu-button").trigger("click");
-    await wrapper.find('input[role="switch"]').setValue(true);
+    await wrapper
+      .findAll('input[role="switch"]')
+      .find((input) => input.element.closest("label").textContent.includes("开机自启动"))
+      .setValue(true);
     await flushApp();
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     expect(document.body.textContent).toContain("自启动写入失败");
     expect(alertSpy).not.toHaveBeenCalled();
     alertSpy.mockRestore();
+  });
+
+  it("菜单可切换钉在桌面，开关状态以后端返回为准", async () => {
+    localStorage.setItem("current-category", "测试分类");
+    invokeMock.mockImplementation(async (command, args) => {
+      if (command === "list_active_tasks") return [];
+      if (command === "is_auto_start_enabled") return false;
+      if (command === "set_pin_to_desktop") return args.enabled;
+      return null;
+    });
+    const wrapper = mountApp();
+    await wrapper.vm.$nextTick();
+    await flushApp();
+    await wrapper.find(".menu-button").trigger("click");
+    const pinToggle = () =>
+      wrapper
+        .findAll('input[role="switch"]')
+        .find((input) => input.element.closest("label").textContent.includes("钉在桌面"));
+    expect(pinToggle().element.checked).toBe(false);
+
+    await pinToggle().setValue(true);
+    await flushApp();
+    expect(invokeMock).toHaveBeenCalledWith("set_pin_to_desktop", { enabled: true });
+    expect(pinToggle().element.checked).toBe(true);
+
+    await pinToggle().setValue(false);
+    await flushApp();
+    expect(invokeMock).toHaveBeenCalledWith("set_pin_to_desktop", { enabled: false });
+    expect(pinToggle().element.checked).toBe(false);
   });
 
   it("生命周期日志在任务详情中展示", async () => {

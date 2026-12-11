@@ -9,6 +9,8 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
 mod data_transfer;
+#[cfg(windows)]
+mod desktop_pin;
 mod task_merge;
 
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
@@ -266,6 +268,7 @@ pub fn run() {
             list_recurring_setting_events,
             set_note_size,
             set_note_position,
+            set_pin_to_desktop,
             is_auto_start_enabled,
             set_auto_start_enabled,
             open_external_link,
@@ -2170,6 +2173,41 @@ fn set_note_position(app: AppHandle, position: String) -> Result<(), String> {
         .get_webview_window("main")
         .ok_or_else(|| "找不到主窗口".to_string())?;
     place_window(&window, &position)
+}
+
+/// 实验特性：把便签钉到桌面层。
+///
+/// 开启后窗口挂在 Explorer 的 WorkerW 上，等同于壁纸层：不遮挡普通窗口、
+/// Win+D 不会隐藏，但会被任何窗口盖住。返回操作后窗口是否真的处于钉住状态，
+/// 便于前端在 Explorer 重启导致失效时更新开关。
+#[tauri::command]
+fn set_pin_to_desktop(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| "找不到主窗口".to_string())?;
+        let hwnd = window
+            .hwnd()
+            .map_err(|err| err.to_string())?
+            .0 as desktop_pin::Handle;
+        let outcome = if enabled {
+            desktop_pin::attach(hwnd)
+        } else {
+            desktop_pin::detach(hwnd)
+        };
+        let attached = desktop_pin::is_attached(hwnd);
+        write_startup_log(&format!(
+            "钉在桌面：enabled={enabled} attached={attached} outcome={outcome:?}"
+        ));
+        outcome?;
+        Ok(attached)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, enabled);
+        Err("钉在桌面仅支持 Windows".to_string())
+    }
 }
 
 // 无边框窗口：窗口装饰由前端自绘在便签内，窗口始终保留任务栏入口，
