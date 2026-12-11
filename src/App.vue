@@ -976,7 +976,7 @@ import { setErrorReporter } from "./lib/errors.js";
 import { eventText, taskStatus, taskStatusText } from "./lib/labels.js";
 
 // 版本号按 AGENTS.md 在 App.vue 内维护，改应用代码后必须同步时间。
-const versionLabel = "v1.6.0 - 2026-12-11 11:12";
+const versionLabel = "v1.5.2 - 2026-12-11 16:14";
 
 const view = ref("home");
 const menuOpen = ref(false);

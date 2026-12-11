@@ -4,7 +4,7 @@
 
 面向 Windows 桌面的轻量本地待办便签工具。用户可在桌面上维护多个分类的待办事项，记录截止时间、紧急标记与执行进度。
 
-- 当前应用展示版本：`v1.6.0 - YYYY-MM-DD HH:mm`
+- 当前应用展示版本：`v1.5.2 - YYYY-MM-DD HH:mm`
 - 数据默认保存在本机 SQLite 数据库，不上传服务器。
 - 支持 Microsoft Store MSIX 与便携 EXE 分发。
 

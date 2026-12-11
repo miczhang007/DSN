@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App.vue";
 import AppMenu from "../src/components/AppMenu.vue";
 import { formatTime } from "../src/lib/datetime.js";
+import { releaseNotes } from "../src/lib/product-info.js";
 
 const recurringSettingFixture = {
   id: "setting-1",
@@ -1431,7 +1432,9 @@ describe("桌面便签核心交互", () => {
     expect(wrapper.find(".about-view").exists()).toBe(true);
     expect(wrapper.find(".about-version").text()).toMatch(/^v\d+\.\d+\.\d+$/);
     expect(wrapper.find(".about-updated").text()).toMatch(/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
-    expect(wrapper.findAll(".about-release-list li").length).toBe(6);
+    const releaseItems = wrapper.findAll(".about-release-list li");
+    expect(releaseItems.length).toBe(releaseNotes.length);
+    expect(releaseItems.length).toBeGreaterThan(0);
     // 版本、更新时间与更新内容都位于信息列表中，不再单独成块。
     expect(wrapper.findAll(".about-hero .about-version").length).toBe(0);
     expect(wrapper.findAll(".about-release").length).toBe(0);
