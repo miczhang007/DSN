@@ -129,12 +129,13 @@ button {
 }
 
 .pin-badge-icon {
-  width: 20px;
-  height: 20px;
-  object-fit: contain;
+  display: block;
+  width: 22px;
+  height: 22px;
 }
 
-.theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
+.theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }
+.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
 .theme-green  { --paper: #d8ecc4; --paper-hi: #f1fbe4; }
 .theme-pink   { --paper: #f6d2dc; --paper-hi: #fff0f4; }
 .theme-white  { --paper: #f5f1e4; --paper-hi: #fffdf6; }

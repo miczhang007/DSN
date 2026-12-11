@@ -49,14 +49,34 @@
         </div>
       </header>
 
-      <!-- 钉住标记：贴在纸张顶边中间，像真的把便签别在桌面上 -->
+      <!-- 钉住标记：针尖插进纸面，针尖处带一圈投影，整体微倾 -->
       <span
         v-if="pinnedToDesktop"
         class="pin-badge"
         title="已钉在桌面（窗口置底）"
         aria-label="已钉在桌面"
       >
-        <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
+        <svg class="pin-badge-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <ellipse cx="12" cy="21.4" rx="3.6" ry="1.2" fill="rgba(90, 70, 30, 0.26)" />
+          <g transform="rotate(-22 12 21.2)">
+            <path
+              d="M12 21.3 L10.7 15.4 H13.3 Z"
+              fill="#cfd5da"
+              stroke="#4d3a22"
+              stroke-width="0.85"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M7.9 15.5 Q12 13.2 16.1 15.5 Q12 17.7 7.9 15.5 Z"
+              fill="#e2373a"
+              stroke="#4d3a22"
+              stroke-width="0.85"
+              stroke-linejoin="round"
+            />
+            <rect x="10.4" y="8.2" width="3.2" height="6" fill="#e2373a" stroke="#4d3a22" stroke-width="0.85" />
+            <rect x="7.2" y="4.4" width="9.6" height="4.2" rx="2.1" fill="#e2373a" stroke="#4d3a22" stroke-width="0.85" />
+          </g>
+        </svg>
       </span>
 
       <AppMenu
@@ -935,7 +955,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import pinIcon from "./assets/pin-pushpin.png";
 import AboutView from "./components/AboutView.vue";
 import AppMenu from "./components/AppMenu.vue";
 import AppNotice from "./components/AppNotice.vue";
