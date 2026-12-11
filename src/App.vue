@@ -28,11 +28,11 @@
         <span
           v-if="pinnedToDesktop"
           class="pin-badge"
-          :title="'已钉在桌面：窗口置底，点其它窗口会盖住它'"
+          title="已钉在桌面（窗口置底）"
           aria-label="已钉在桌面"
         >
           <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
-          <span>已钉住</span>
+          <span>置底</span>
         </span>
         <div class="header-actions" v-if="view === 'home'">
           <button
