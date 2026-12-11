@@ -2,7 +2,7 @@
 
 ## 项目位置
 
-- 当前项目目录：`D:\项目\sticky-note`
+- 当前项目目录：`D:\Works\sticky-note`
 - 原开发目录：`C:\Users\miczhang\Documents\Codex\2026-07-10\new-chat`
 - 迁移前位置（历史）：`D:\AI项目\桌面便签`
 - 迁移时间：2026-07-10
@@ -78,7 +78,7 @@
 
 ## 已生成产物
 
-产物目录（固定，不再变更）：`D:\项目\sticky-note\outputs`
+产物目录（固定，不再变更）：`D:\Works\sticky-note\outputs`
 
 - `stickynote.exe`：便携版可执行文件，供日常运行与验证。
 - `stickynote-setup.exe`：Windows 安装包。
@@ -97,4 +97,4 @@
 - 安装包元数据使用英文 `Desktop Sticky Note`，用于绕开 WiX 对中文安装包元数据的 code page 限制。
 - 应用内部 UI 仍显示中文“桌面便签”。
 - 原目录移动时曾因进程占用导致删除旧目录失败，但文件已复制到 `D:\AI项目\桌面便签`。
-- Codex 线程 `cwd` 仍可能显示旧目录；后续开发应以 `D:\项目\sticky-note` 为准。
+- Codex 线程 `cwd` 仍可能显示旧目录；后续开发应以 `D:\Works\sticky-note` 为准。
