@@ -2393,6 +2393,13 @@ fn set_auto_start_enabled(app: AppHandle, enabled: bool) -> Result<bool, String>
 
 #[tauri::command]
 fn exit_app(app: AppHandle) {
+    // 退出前先把钉住状态还原（z 序、不透明底色），避免在“压在底层 + 不透明窗口”
+    // 的状态下直接结束进程，导致窗口状态没被清理。
+    if PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed) {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = apply_pin_to_desktop(&window, false, None);
+        }
+    }
     app.exit(0);
 }
 
