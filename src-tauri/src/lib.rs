@@ -18,6 +18,8 @@ static PINNED_TO_DESKTOP: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 /// 钉住时使用的窗口不透明底色；窗口重新显示后用它补齐背景，避免露出黑底。
 static PIN_BACKGROUND: Mutex<Option<(u8, u8, u8)>> = Mutex::new(None);
+/// 钉住时锁定的窗口位置（物理像素）；期间任何位移都会被拉回。
+static PIN_POSITION: Mutex<Option<(i32, i32)>> = Mutex::new(None);
 
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const AUTO_START_VALUE_NAME: &str = "StickyNote";
@@ -244,20 +246,35 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 let window_for_event = window.clone();
                 window.on_window_event(move |event| {
-                    if matches!(event, tauri::WindowEvent::Focused(false))
-                        && PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
-                    {
-                        #[cfg(windows)]
-                        if let Ok(hwnd) = window_for_event.hwnd() {
-                            window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
-                        }
-                        // 重新显示后补一次底色，避免 WebView2 重绘前露出黑底。
-                        if let Ok(guard) = PIN_BACKGROUND.lock() {
-                            if let Some((r, g, b)) = *guard {
-                                let _ = window_for_event
-                                    .set_background_color(Some(tauri::window::Color(r, g, b, 255)));
+                    if !PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    match event {
+                        tauri::WindowEvent::Focused(false) => {
+                            #[cfg(windows)]
+                            if let Ok(hwnd) = window_for_event.hwnd() {
+                                window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
+                            }
+                            // 重新显示后补一次底色，避免 WebView2 重绘前露出黑底。
+                            if let Ok(guard) = PIN_BACKGROUND.lock() {
+                                if let Some((r, g, b)) = *guard {
+                                    let _ = window_for_event.set_background_color(Some(
+                                        tauri::window::Color(r, g, b, 255),
+                                    ));
+                                }
                             }
                         }
+                        // 钉住期间位置锁定：系统级挪动（Win+方向键、贴边等）也拉回来。
+                        tauri::WindowEvent::Moved(position) => {
+                            let locked = PIN_POSITION.lock().ok().and_then(|guard| *guard);
+                            if let Some((x, y)) = locked {
+                                if position.x != x || position.y != y {
+                                    let _ = window_for_event
+                                        .set_position(PhysicalPosition::new(x, y));
+                                }
+                            }
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -2263,6 +2280,15 @@ fn apply_pin_to_desktop(
     window_pin::apply(hwnd, enabled)?;
     apply_pin_background(window, enabled, color)?;
     PINNED_TO_DESKTOP.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    // 钉住后锁定当前位置：置底状态下拖动既看不见也容易拖丢，直接锁死更稳。
+    let locked_position = if enabled {
+        window.outer_position().ok().map(|p| (p.x, p.y))
+    } else {
+        None
+    };
+    if let Ok(mut guard) = PIN_POSITION.lock() {
+        *guard = locked_position;
+    }
     if !enabled {
         // 取消钉住后把窗口叫到前台，避免它仍压在所有窗口之下。
         let _ = window.set_focus();

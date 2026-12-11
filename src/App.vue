@@ -3,11 +3,14 @@
     <section
       class="note"
       :class="{ 'is-subview': view !== 'home' }"
-      data-tauri-drag-region
+      :data-tauri-drag-region="pinnedToDesktop ? undefined : ''"
       @click="closeMenu"
     >
 
-      <header class="note-header" data-tauri-drag-region>
+      <header
+        class="note-header"
+        :data-tauri-drag-region="pinnedToDesktop ? undefined : ''"
+      >
         <button
           v-if="view !== 'home'"
           class="text-button"

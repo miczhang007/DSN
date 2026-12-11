@@ -1245,9 +1245,10 @@ describe("桌面便签核心交互", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".pin-badge").exists()).toBe(true);
     expect(wrapper.find(".app-shell").classes()).toContain("pinned-to-desktop");
-    // 切换后收起菜单，并禁用最小化入口
+    // 切换后收起菜单，并禁用最小化入口；钉住后窗口不可拖动
     expect(wrapper.find(".note-menu").exists()).toBe(false);
     expect(wrapper.find(".minimize-button").attributes("disabled")).toBeDefined();
+    expect(wrapper.find(".note-header").attributes("data-tauri-drag-region")).toBeUndefined();
 
     // 重新打开菜单取消钉住
     await wrapper.find(".menu-button").trigger("click");
@@ -1261,6 +1262,7 @@ describe("桌面便签核心交互", () => {
     expect(wrapper.find(".pin-badge").exists()).toBe(false);
     expect(wrapper.find(".app-shell").classes()).not.toContain("pinned-to-desktop");
     expect(wrapper.find(".minimize-button").attributes("disabled")).toBeUndefined();
+    expect(wrapper.find(".note-header").attributes("data-tauri-drag-region")).toBeDefined();
   });
 
   it("生命周期日志在任务详情中展示", async () => {
