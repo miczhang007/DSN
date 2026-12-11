@@ -72,7 +72,7 @@
       </div>
 
       <label class="menu-toggle">
-        <span>钉在桌面</span>
+        <span>钉在桌面<em class="menu-hint">置底</em></span>
         <input
           :checked="pinnedToDesktop"
           type="checkbox"
@@ -80,7 +80,6 @@
           @change="$emit('change-pin-desktop', $event.target.checked)"
         />
       </label>
-      <p class="menu-hint">窗口置底：不挡其它应用，可被任何窗口盖住；按 Win+D 会一起隐藏。</p>
 
       <label class="menu-toggle">
         <span>开机自启动</span>

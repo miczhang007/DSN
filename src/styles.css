@@ -114,17 +114,8 @@ button {
 .pin-badge {
   display: inline-flex;
   flex-shrink: 0;
-  gap: 3px;
   align-items: center;
   margin-left: 7px;
-  padding: 1px 7px 1px 4px;
-  color: var(--ink-soft);
-  font-family: var(--font-ui);
-  font-size: 11px;
-  line-height: 1.5;
-  white-space: nowrap;
-  background: rgba(255, 255, 255, 0.34);
-  border-radius: 999px;
 }
 
 /* 钉在桌面时禁用最小化入口：置底后 Win+D 已会隐藏它，再最小化难找回。 */
@@ -134,11 +125,10 @@ button {
 }
 
 .pin-badge-icon {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   /* 仿真图钉：略微倾斜，像真的别在纸上 */
-  transform: rotate(-14deg);
-  filter: drop-shadow(0 1px 1px rgba(58, 44, 16, 0.22));
+  transform: rotate(-12deg);
   object-fit: contain;
 }
 
@@ -1291,11 +1281,12 @@ h1 {
 }
 
 .menu-hint {
-  margin: 2px 6px 6px;
-  color: var(--ink-soft);
+  margin-left: 6px;
+  color: var(--ink-faint);
   font-family: var(--font-ui);
-  font-size: 11.5px;
-  line-height: 1.55;
+  font-size: 11px;
+  font-style: normal;
+  letter-spacing: 0.02em;
 }
 
 .menu-toggle input {

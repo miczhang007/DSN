@@ -1232,8 +1232,8 @@ describe("桌面便签核心交互", () => {
     expect(wrapper.find(".pin-badge").exists()).toBe(false);
 
     await wrapper.find(".menu-button").trigger("click");
-    // 菜单里应给出置底说明
-    expect(wrapper.find(".menu-hint").text()).toContain("置底");
+    // 菜单里只给一个简短说明：置底
+    expect(wrapper.find(".menu-hint").text()).toBe("置底");
     const pinToggle = () =>
       wrapper
         .findAll('input[role="switch"]')

@@ -32,7 +32,6 @@
           aria-label="已钉在桌面"
         >
           <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
-          <span>置底</span>
         </span>
         <div class="header-actions" v-if="view === 'home'">
           <button
