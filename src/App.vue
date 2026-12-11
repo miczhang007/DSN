@@ -1,5 +1,5 @@
 <template>
-  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`]">
+  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`, { 'pinned-to-desktop': pinnedToDesktop }]">
     <section
       class="note"
       :class="{ 'is-subview': view !== 'home' }"
@@ -918,6 +918,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import AboutView from "./components/AboutView.vue";
 import AppMenu from "./components/AppMenu.vue";
@@ -980,26 +981,12 @@ const {
 // 钉在桌面（实验）：窗口挂到 Explorer 桌面层后，Win+D 不再隐藏它，
 // 但会被任何普通窗口盖住。状态以 Rust 端返回的真实结果为准。
 const pinnedToDesktop = ref(false);
+let unlistenPinEvent = null;
 
 async function changePinToDesktop(enabled) {
   try {
-    const attached = await invoke("set_pin_to_desktop", { enabled });
-    pinnedToDesktop.value = attached;
-    if (!enabled || !attached) {
-      if (enabled) showNotice("桌面层挂载失败，已保持普通窗口");
-      return;
-    }
-    // 挂载后自检：窗口层级变化后若 WebView2 没按窗口尺寸重排，会表现为
-    // 内容错位、点击无响应。发现内宽与窗口宽度对不上就立即还原，
-    // 避免把用户卡在一个看不明白、又点不动的窗口里。
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    const expected = Math.round(window.outerWidth);
-    if (expected > 0 && Math.abs(window.innerWidth - expected) > 16) {
-      await invoke("set_pin_to_desktop", { enabled: false });
-      pinnedToDesktop.value = false;
-      showNotice("钉在桌面后界面渲染异常，已自动还原");
-    }
+    const pinned = await invoke("set_pin_to_desktop", { enabled });
+    pinnedToDesktop.value = pinned;
   } catch (err) {
     pinnedToDesktop.value = false;
     showNotice(err, "钉在桌面失败");
@@ -1348,6 +1335,22 @@ let tabsResizeObserver = null;
 onMounted(async () => {
   hydrateCategories();
   loadSettings();
+  // 便签可能在上次运行中被钉住（窗口层级的真实状态在 Rust 侧），
+  // 挂载时对齐一次开关与样式；之后的变化由后端事件推送。
+  try {
+    pinnedToDesktop.value = Boolean(await invoke("is_pin_to_desktop"));
+  } catch {
+    pinnedToDesktop.value = false;
+  }
+  listen("pin-to-desktop-changed", (event) => {
+    pinnedToDesktop.value = Boolean(event.payload);
+  })
+    .then((unlisten) => {
+      unlistenPinEvent = unlisten;
+    })
+    .catch(() => {
+      // 非 Tauri 环境（如单元测试）没有事件通道，忽略即可。
+    });
   window.addEventListener("keydown", handleKeydown);
   window.addEventListener("pointerdown", closeExpandedHistoryActions, true);
 
@@ -1383,6 +1386,8 @@ onUnmounted(() => {
   tabsResizeObserver?.disconnect();
   tabsResizeObserver = null;
   if (recurringRefreshTimer) window.clearInterval(recurringRefreshTimer);
+  unlistenPinEvent?.();
+  unlistenPinEvent = null;
   setErrorReporter(null);
 });
 

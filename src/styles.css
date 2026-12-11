@@ -99,8 +99,19 @@ button {
   background: transparent;
 }
 
-.theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }
-.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
+/* 钉在桌面：窗口压到底层后透明区域会渲染成黑色（阴影留白），
+   因此改成不透明铺满——去掉外沿留白、圆角与投影。 */
+.app-shell.pinned-to-desktop {
+  padding: 0;
+  background: var(--paper);
+}
+
+.pinned-to-desktop .note {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
 .theme-green  { --paper: #d8ecc4; --paper-hi: #f1fbe4; }
 .theme-pink   { --paper: #f6d2dc; --paper-hi: #fff0f4; }
 .theme-white  { --paper: #f5f1e4; --paper-hi: #fffdf6; }

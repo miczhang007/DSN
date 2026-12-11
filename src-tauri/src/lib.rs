@@ -9,9 +9,11 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
 mod data_transfer;
-#[cfg(windows)]
-mod desktop_pin;
 mod task_merge;
+
+/// 是否处于“钉在桌面”状态：窗口被激活后需要重新压回底层。
+static PINNED_TO_DESKTOP: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const AUTO_START_VALUE_NAME: &str = "StickyNote";
@@ -232,6 +234,18 @@ pub fn run() {
             app.manage(DbState {
                 conn: Mutex::new(conn),
             });
+            // 置底窗口在被点击/激活后会被系统抬到前面，这里在每次重新获得焦点时
+            // 重新压回底层，保证“钉住”状态稳定。
+            if let Some(window) = app.get_webview_window("main") {
+                let window_for_event = window.clone();
+                window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Focused(true))
+                        && PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
+                    {
+                        let _ = window_for_event.set_always_on_bottom(true);
+                    }
+                });
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -276,6 +290,7 @@ pub fn run() {
             set_note_size,
             set_note_position,
             set_pin_to_desktop,
+            is_pin_to_desktop,
             is_auto_start_enabled,
             set_auto_start_enabled,
             open_external_link,
@@ -2186,48 +2201,43 @@ fn set_note_position(app: AppHandle, position: String) -> Result<(), String> {
     place_window(&window, &position)
 }
 
-/// 实验特性：把便签钉到桌面层。
+/// 实验特性：把便签“钉在桌面”——压在所有普通窗口之下，并从任务栏 / Alt+Tab 隐去。
 ///
-/// 开启后窗口挂在 Explorer 的 WorkerW 上，等同于壁纸层：不遮挡普通窗口、
-/// Win+D 不会隐藏，但会被任何窗口盖住。返回操作后窗口是否真的处于钉住状态，
-/// 便于前端在 Explorer 重启导致失效时更新开关。
+/// 为什么不是真正的桌面层：把窗口 `SetParent` 到 Explorer 的 Progman/WorkerW 后，
+/// WebView2 的 DirectComposition 内容不会被桌面层合成，屏幕上只剩一块黑矩形
+/// （实测：窗口可见性与尺寸都正常，画面上却是黑的）。因此这里退化为“置底”：
+/// 不遮挡应用窗口、会被任何窗口盖住，代价是 Win+D 会把它一并隐藏。
 #[tauri::command]
 fn set_pin_to_desktop(app: AppHandle, enabled: bool) -> Result<bool, String> {
-    #[cfg(windows)]
-    {
-        let window = app
-            .get_webview_window("main")
-            .ok_or_else(|| "找不到主窗口".to_string())?;
-        let hwnd = window
-            .hwnd()
-            .map_err(|err| err.to_string())?
-            .0 as desktop_pin::Handle;
-        let outcome = if enabled {
-            desktop_pin::attach(hwnd)
-        } else {
-            desktop_pin::detach(hwnd)
-        };
-        let attached = desktop_pin::is_attached(hwnd);
-        write_startup_log(&format!(
-            "钉在桌面：enabled={enabled} attached={attached} outcome={outcome:?}"
-        ));
-        outcome?;
-        // 挂载改变了窗口层级，强制让 WebView2 按当前尺寸重排一次。
-        if let Ok(size) = window.inner_size() {
-            desktop_pin::relayout(hwnd, size.width, size.height);
-        }
-        Ok(attached)
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (app, enabled);
-        Err("钉在桌面仅支持 Windows".to_string())
-    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "找不到主窗口".to_string())?;
+    apply_pin_to_desktop(&window, enabled)?;
+    Ok(enabled)
+}
+
+fn apply_pin_to_desktop(window: &tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    PINNED_TO_DESKTOP.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    window
+        .set_always_on_bottom(enabled)
+        .map_err(|err| format!("设置窗口层级失败：{err}"))?;
+    window
+        .set_skip_taskbar(enabled)
+        .map_err(|err| format!("设置任务栏入口失败：{err}"))?;
+    // 通知前端同步开关与样式（钉住时刻意改用不透明外观，避免透明区变黑边）。
+    let _ = window.emit("pin-to-desktop-changed", enabled);
+    write_startup_log(&format!("钉在桌面：enabled={enabled}"));
+    Ok(())
+}
+
+/// 当前是否处于钉住状态；前端挂载时用它对齐开关，避免窗口重启后状态不一致。
+#[tauri::command]
+fn is_pin_to_desktop() -> bool {
+    PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 // 无边框窗口：窗口装饰由前端自绘在便签内，窗口始终保留任务栏入口，
 // 不再区分「普通 / 极简」两种形态，因此这里只保留尺寸与位置两个命令。
-
 #[tauri::command]
 fn is_auto_start_enabled() -> Result<bool, String> {
     let status = Command::new("reg")
