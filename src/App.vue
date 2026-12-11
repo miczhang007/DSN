@@ -28,16 +28,7 @@
           :title="'已钉在桌面：窗口置底，点其它窗口会盖住它'"
           aria-label="已钉在桌面"
         >
-          <svg class="pin-badge-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path
-              d="M9.5 3.5h5l-.8 4.6 2.8 2.6v1.6h-3.4v6.2l-1.1 1.9-1.1-1.9v-6.2H7.5V10l2.8-2.6-.8-4z"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-            />
-          </svg>
+          <img class="pin-badge-icon" :src="pinIcon" alt="" aria-hidden="true" />
           <span>已钉住</span>
         </span>
         <div class="header-actions" v-if="view === 'home'">
@@ -938,6 +929,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import pinIcon from "./assets/pin-pushpin.png";
 import AboutView from "./components/AboutView.vue";
 import AppMenu from "./components/AppMenu.vue";
 import AppNotice from "./components/AppNotice.vue";

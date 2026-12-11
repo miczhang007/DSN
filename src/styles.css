@@ -129,9 +129,12 @@ button {
 }
 
 .pin-badge-icon {
-  width: 12px;
-  height: 12px;
-  color: var(--ink-soft);
+  width: 18px;
+  height: 18px;
+  /* 仿真图钉：略微倾斜，像真的别在纸上 */
+  transform: rotate(-14deg);
+  filter: drop-shadow(0 1px 1px rgba(58, 44, 16, 0.28));
+  object-fit: contain;
 }
 
 .theme-yellow { --paper: #f7e6a3; --paper-hi: #fff3c8; }.theme-blue   { --paper: #cfe3f4; --paper-hi: #eaf5ff; }
