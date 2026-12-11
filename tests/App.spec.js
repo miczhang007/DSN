@@ -1245,7 +1245,12 @@ describe("桌面便签核心交互", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".pin-badge").exists()).toBe(true);
     expect(wrapper.find(".app-shell").classes()).toContain("pinned-to-desktop");
+    // 切换后收起菜单，并禁用最小化入口
+    expect(wrapper.find(".note-menu").exists()).toBe(false);
+    expect(wrapper.find(".minimize-button").attributes("disabled")).toBeDefined();
 
+    // 重新打开菜单取消钉住
+    await wrapper.find(".menu-button").trigger("click");
     await pinToggle().setValue(false);
     await flushApp();
     expect(invokeMock).toHaveBeenCalledWith(
@@ -1255,6 +1260,7 @@ describe("桌面便签核心交互", () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find(".pin-badge").exists()).toBe(false);
     expect(wrapper.find(".app-shell").classes()).not.toContain("pinned-to-desktop");
+    expect(wrapper.find(".minimize-button").attributes("disabled")).toBeUndefined();
   });
 
   it("生命周期日志在任务详情中展示", async () => {

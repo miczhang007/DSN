@@ -128,6 +128,12 @@ button {
   border-radius: 999px;
 }
 
+/* 钉在桌面时禁用最小化入口：置底后 Win+D 已会隐藏它，再最小化难找回。 */
+.minimize-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.32;
+}
+
 .pin-badge-icon {
   width: 18px;
   height: 18px;

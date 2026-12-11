@@ -35,7 +35,9 @@
           <button
             class="icon-button minimize-button"
             type="button"
-            aria-label="最小化窗口"
+            :disabled="pinnedToDesktop"
+            :title="pinnedToDesktop ? '钉在桌面时不能最小化，请先取消钉住' : '最小化窗口'"
+            :aria-label="pinnedToDesktop ? '钉在桌面时不能最小化' : '最小化窗口'"
             @click.stop="minimizeWindow"
           >
             <span class="minimize-glyph" aria-hidden="true"></span>
@@ -1016,6 +1018,9 @@ async function changePinToDesktop(enabled) {
   } catch (err) {
     pinnedToDesktop.value = false;
     showNotice(err, "钉在桌面失败");
+  } finally {
+    // 状态已切换，收起菜单让用户直接看到结果（钉住后便签会沉到桌面层）。
+    menuOpen.value = false;
   }
 }
 
@@ -1601,8 +1606,10 @@ async function exitApp() {
   await invoke("exit_app");
 }
 
-// 无边框窗口没有系统按钮，最小化由便签菜单触发。
+// 无边框窗口没有系统按钮，最小化由便签标题栏触发。
+// 钉住（置底）时禁用最小化：Win+D 已经会把它藏起来，再最小化就更难找回。
 async function minimizeWindow() {
+  if (pinnedToDesktop.value) return;
   menuOpen.value = false;
   await getCurrentWindow().minimize();
 }

@@ -238,18 +238,20 @@ pub fn run() {
             app.manage(DbState {
                 conn: Mutex::new(conn),
             });
-            // 置底窗口被点击/激活后会被系统抬到前面，这里在每次重新获得焦点时
-            // 重新压回底层，并补一次不透明底色，保证“钉住”状态稳定。
+            // 钉住时窗口应始终保持在所有普通窗口之下。这里在“失去焦点”时压回底层：
+            // 用户从任务栏点回来时窗口会被系统抬到前面（这是找回来的唯一途径），
+            // 等他切走再落回底层，既不会紧跟抢焦点，也不会赖在最上面。
             if let Some(window) = app.get_webview_window("main") {
                 let window_for_event = window.clone();
                 window.on_window_event(move |event| {
-                    if matches!(event, tauri::WindowEvent::Focused(true))
+                    if matches!(event, tauri::WindowEvent::Focused(false))
                         && PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
                     {
                         #[cfg(windows)]
                         if let Ok(hwnd) = window_for_event.hwnd() {
                             window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
                         }
+                        // 重新显示后补一次底色，避免 WebView2 重绘前露出黑底。
                         if let Ok(guard) = PIN_BACKGROUND.lock() {
                             if let Some((r, g, b)) = *guard {
                                 let _ = window_for_event
@@ -2261,12 +2263,13 @@ fn apply_pin_to_desktop(
     window_pin::apply(hwnd, enabled)?;
     apply_pin_background(window, enabled, color)?;
     PINNED_TO_DESKTOP.store(enabled, std::sync::atomic::Ordering::Relaxed);
+    if !enabled {
+        // 取消钉住后把窗口叫到前台，避免它仍压在所有窗口之下。
+        let _ = window.set_focus();
+    }
     // 通知前端同步开关与外观（钉住时切换为不透明方角样式）。
     let _ = window.emit("pin-to-desktop-changed", enabled);
-    write_startup_log(&format!(
-        "钉在桌面：enabled={enabled} pinned={}",
-        window_pin::is_pinned(hwnd)
-    ));
+    write_startup_log(&format!("钉在桌面：enabled={enabled}"));
     Ok(())
 }
 
