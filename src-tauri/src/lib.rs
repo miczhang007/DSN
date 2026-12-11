@@ -9,13 +9,13 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State};
 
 mod data_transfer;
+#[cfg(windows)]
+mod window_pin;
 mod task_merge;
 
 /// 是否处于“钉在桌面”状态：窗口被激活后需要重新压回底层。
 static PINNED_TO_DESKTOP: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
-/// 钉住时使用的窗口底色；窗口重新显示后用它补齐背景，避免闪黑。
-static PIN_BACKGROUND: Mutex<Option<(u8, u8, u8)>> = Mutex::new(None);
 
 const AUTO_START_REG_PATH: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 const AUTO_START_VALUE_NAME: &str = "StickyNote";
@@ -244,13 +244,9 @@ pub fn run() {
                     if matches!(event, tauri::WindowEvent::Focused(true))
                         && PINNED_TO_DESKTOP.load(std::sync::atomic::Ordering::Relaxed)
                     {
-                        let _ = window_for_event.set_always_on_bottom(true);
-                        // 重新显示后补一次底色，避免 WebView2 重绘前露出黑底。
-                        if let Ok(guard) = PIN_BACKGROUND.lock() {
-                            if let Some((r, g, b)) = *guard {
-                                let _ = window_for_event
-                                    .set_background_color(Some(tauri::window::Color(r, g, b, 255)));
-                            }
+                        #[cfg(windows)]
+                        if let Ok(hwnd) = window_for_event.hwnd() {
+                            window_pin::keep_bottom(hwnd.0 as window_pin::Handle);
                         }
                     }
                 });
@@ -2216,75 +2212,31 @@ fn set_note_position(app: AppHandle, position: String) -> Result<(), String> {
 /// WebView2 的 DirectComposition 内容不会被桌面层合成，屏幕上只剩一块黑矩形
 /// （实测：窗口可见性与尺寸都正常，画面上却是黑的）。因此这里退化为“置底”：
 /// 不遮挡应用窗口、会被任何窗口盖住，代价是 Win+D 会把它一并隐藏。
+///
+/// 具体窗口操作见 `window_pin`：只改扩展样式与 z 序，保持透明圆角外观不变。
 #[tauri::command]
-fn set_pin_to_desktop(
-    app: AppHandle,
-    enabled: bool,
-    background: Option<String>,
-) -> Result<bool, String> {
+fn set_pin_to_desktop(app: AppHandle, enabled: bool) -> Result<bool, String> {
     let window = app
         .get_webview_window("main")
         .ok_or_else(|| "找不到主窗口".to_string())?;
-    let color = background.as_deref().and_then(parse_hex_color);
-    apply_pin_to_desktop(&window, enabled, color)?;
+    apply_pin_to_desktop(&window, enabled)?;
     Ok(enabled)
 }
 
-/// 解析 `#rrggbb`；解析失败时返回 None（保持系统默认背景）。
-fn parse_hex_color(value: &str) -> Option<tauri::window::Color> {
-    let hex = value.trim().trim_start_matches('#');
-    if hex.len() != 6 {
-        return None;
-    }
-    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
-    Some(tauri::window::Color(
-        channel(0..2)?,
-        channel(2..4)?,
-        channel(4..6)?,
-        255,
-    ))
-}
-
-fn apply_pin_to_desktop(
-    window: &tauri::WebviewWindow,
-    enabled: bool,
-    color: Option<tauri::window::Color>,
-) -> Result<(), String> {
+fn apply_pin_to_desktop(window: &tauri::WebviewWindow, enabled: bool) -> Result<(), String> {
+    let hwnd = window
+        .hwnd()
+        .map_err(|err| err.to_string())?
+        .0 as window_pin::Handle;
+    window_pin::apply(hwnd, enabled)?;
     PINNED_TO_DESKTOP.store(enabled, std::sync::atomic::Ordering::Relaxed);
-    window
-        .set_always_on_bottom(enabled)
-        .map_err(|err| format!("设置窗口层级失败：{err}"))?;
-    window
-        .set_skip_taskbar(enabled)
-        .map_err(|err| format!("设置任务栏入口失败：{err}"))?;
-    apply_pin_background(window, enabled, color)?;
-    // 通知前端同步开关与样式（钉住时刻意改用不透明外观，避免透明区变黑边）。
+    // 通知前端同步开关状态。
     let _ = window.emit("pin-to-desktop-changed", enabled);
-    write_startup_log(&format!("钉在桌面：enabled={enabled}"));
+    write_startup_log(&format!(
+        "钉在桌面：enabled={enabled} pinned={}",
+        window_pin::is_pinned(hwnd)
+    ));
     Ok(())
-}
-
-/// 给窗口与 WebView 设一个不透明底色。
-///
-/// 便签本身是透明窗口（无边框 + 圆角）。钉住后窗口会长期处于底层，被最小化 /
-/// 显示桌面切换时 WebView2 的合成面会重建一次，重建到页面重新绘制之间露出的
-/// 就是窗口背景——透明背景在桌面层上表现为一块黑矩形。设成纸张色后，
-/// 这个空窗期看到的是纸色，不会闪黑。
-fn apply_pin_background(
-    window: &tauri::WebviewWindow,
-    enabled: bool,
-    color: Option<tauri::window::Color>,
-) -> Result<(), String> {
-    // 取消钉住时显式给透明色：只置 None 的话，圆角与阴影的留白会残留纸色。
-    let background = if enabled {
-        color
-    } else {
-        Some(tauri::window::Color(0, 0, 0, 0))
-    };
-    *PIN_BACKGROUND.lock().map_err(|err| err.to_string())? = background.map(|c| (c.0, c.1, c.2));
-    window
-        .set_background_color(background)
-        .map_err(|err| format!("设置窗口底色失败：{err}"))
 }
 
 /// 当前是否处于钉住状态；前端挂载时用它对齐开关，避免窗口重启后状态不一致。

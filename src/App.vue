@@ -1,5 +1,5 @@
 <template>
-  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`, { 'pinned-to-desktop': pinnedToDesktop }]">
+  <main class="app-shell" :class="[`size-${noteSize}`, `theme-${noteTheme}`, `font-${noteFont}`]">
     <section
       class="note"
       :class="{ 'is-subview': view !== 'home' }"
@@ -61,7 +61,7 @@
         @exit="exitApp"
         @close="closeMenu"
         @change-size="changeNoteSize"
-        @change-theme="changeNoteThemeAndPinColor"
+        @change-theme="changeNoteTheme"
         @change-font="changeNoteFont"
         @change-signature="changeSignature"
         @change-auto-start="changeAutoStart"
@@ -983,37 +983,13 @@ const {
 const pinnedToDesktop = ref(false);
 let unlistenPinEvent = null;
 
-/** 当前主题的纸张色，用作钉住时窗口的不透明底色。 */
-function paperBackgroundColor() {
-  const shell = document.querySelector(".app-shell");
-  const value = shell
-    ? getComputedStyle(shell).getPropertyValue("--paper").trim()
-    : "";
-  return value || "#f7e6a3";
-}
-
-async function applyPinToDesktop(enabled) {
-  return invoke("set_pin_to_desktop", {
-    enabled,
-    backgroundColor: paperBackgroundColor(),
-  });
-}
-
 async function changePinToDesktop(enabled) {
   try {
-    const pinned = await applyPinToDesktop(enabled);
+    const pinned = await invoke("set_pin_to_desktop", { enabled });
     pinnedToDesktop.value = pinned;
   } catch (err) {
     pinnedToDesktop.value = false;
     showNotice(err, "钉在桌面失败");
-  }
-}
-
-/** 切主题时同步更新钉住状态下的窗口底色，否则取消钉住后会残留旧纸色。 */
-function changeNoteThemeAndPinColor(theme) {
-  changeNoteTheme(theme);
-  if (pinnedToDesktop.value) {
-    applyPinToDesktop(true).catch(() => {});
   }
 }
 
