@@ -11,11 +11,14 @@ $outputDir = Join-Path $root 'outputs'
 $binary = Join-Path $root 'src-tauri\target\release\stickynote.exe'
 $sourceIcon = Join-Path $root 'src-tauri\icons\app-icon-source.png'
 $manifest = Join-Path $root 'store\msix\AppxManifest.xml'
-$package = Join-Path $outputDir 'Desktop-Sticky-Note_1.5.1.0_x64.msix'
 
 if (-not (Test-Path $makeAppx)) {
   throw "Windows SDK makeappx.exe was not found: $makeAppx"
 }
+
+# 包名版本直接取清单里的 Identity Version，避免两处手改不一致。
+$manifestVersion = ([xml](Get-Content -LiteralPath $manifest -Raw)).Package.Identity.Version
+$package = Join-Path $outputDir "Desktop-Sticky-Note_${manifestVersion}_x64.msix"
 
 if ($BuildBinary) {
   Push-Location $root
